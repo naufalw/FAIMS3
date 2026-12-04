@@ -1,0 +1,97 @@
+{
+  "uiSpec": {
+    "schemaVersion": "5.0",
+    "fields": {
+      "site-name": {
+        "component-namespace": "faims-custom",
+        "component-name": "FAIMSTextField",
+        "type-returned": "faims-core::String",
+        "component-parameters": {
+          "label": "Site name",
+          "fullWidth": true,
+          "helperText": "",
+          "advancedHelperText": "",
+          "variant": "outlined",
+          "required": true,
+          "name": "site-name",
+          "protection": "none"
+        },
+        "initialValue": "",
+        "humanReadableName": "FAIMS Text Field",
+        "humanReadableDescription": "Single-line text input for free-form entries",
+        "category": "text",
+        "showInChooser": true,
+        "order": 1,
+        "meta": {
+          "annotation": {
+            "include": false,
+            "label": "annotation"
+          },
+          "uncertainty": {
+            "include": false,
+            "label": "uncertainty"
+          }
+        },
+        "persistent": false,
+        "displayParent": false
+      },
+      "notes": {
+        "component-namespace": "faims-custom",
+        "component-name": "FAIMSTextField",
+        "type-returned": "faims-core::String",
+        "component-parameters": {
+          "label": "Field notes",
+          "fullWidth": true,
+          "helperText": "",
+          "advancedHelperText": "",
+          "variant": "outlined",
+          "required": false,
+          "name": "notes",
+          "protection": "none"
+        },
+        "initialValue": "",
+        "humanReadableName": "FAIMS Text Field",
+        "humanReadableDescription": "Single-line text input for free-form entries",
+        "category": "text",
+        "showInChooser": true,
+        "order": 1,
+        "meta": {
+          "annotation": {
+            "include": false,
+            "label": "annotation"
+          },
+          "uncertainty": {
+            "include": false,
+            "label": "uncertainty"
+          }
+        },
+        "persistent": false,
+        "displayParent": false
+      }
+    },
+    "views": {
+      "site-details": {
+        "label": "Site details",
+        "fields": ["site-name", "notes"]
+      }
+    },
+    "viewsets": {
+      "site-survey": {
+        "label": "Site survey",
+        "views": ["site-details"]
+      }
+    },
+    "visible_types": ["site-survey"],
+    "settings": {
+      "showQrCodeButton": false
+    }
+  },
+  "metadata": {
+    "information": {
+      "notebookVersion": "",
+      "purposeMarkdown": "",
+      "projectLeadLabel": "",
+      "leadInstitution": ""
+    }
+  }
+}
