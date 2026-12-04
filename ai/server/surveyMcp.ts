@@ -5,6 +5,7 @@ import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/st
 import type {RequestHandler} from 'express';
 import type {SurveyDraft} from './surveyDraft.ts';
 import {toolResult} from './tools/_shared.ts';
+import {registerFieldTypeTools} from './tools/fieldTypes.ts';
 import {registerFieldTools} from './tools/fields.ts';
 import {registerFormTools} from './tools/forms.ts';
 import {registerSectionTools} from './tools/sections.ts';
@@ -27,6 +28,7 @@ function createSurveyMcp(draft: SurveyDraft) {
 
   registerFormTools(server, draft);
   registerSectionTools(server, draft);
+  registerFieldTypeTools(server);
   registerFieldTools(server, draft);
   return server;
 }
