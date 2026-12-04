@@ -6,6 +6,7 @@ import type {RequestHandler} from 'express';
 import type {SurveyDraft} from './surveyDraft.ts';
 import {toolResult} from './tools/_shared.ts';
 import {registerFieldTools} from './tools/fields.ts';
+import {registerFormTools} from './tools/forms.ts';
 import {registerSectionTools} from './tools/sections.ts';
 
 function createSurveyMcp(draft: SurveyDraft) {
@@ -24,6 +25,7 @@ function createSurveyMcp(draft: SurveyDraft) {
     () => toolResult(draft.read())
   );
 
+  registerFormTools(server, draft);
   registerSectionTools(server, draft);
   registerFieldTools(server, draft);
   return server;
