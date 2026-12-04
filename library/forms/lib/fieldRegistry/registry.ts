@@ -36,7 +36,7 @@ export {FORCE_IGNORED_FIELDS, getFieldInfo} from './registryApi';
 
 // Canonical field specifications. Each spec is registered under its own
 // `namespace::name`. To add a new field type, add it here.
-const FieldSpecList: FieldInfo<FullFieldProps & any>[] = [
+export const FieldSpecList: readonly FieldInfo<FullFieldProps & any>[] = [
   textFieldSpec,
   emailFieldSpec,
   richTextFieldSpec,

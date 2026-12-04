@@ -169,7 +169,7 @@ const createSanitizer = () => {
 };
 
 // Get a configured DOMPurify instance
-const purify = createSanitizer();
+let sanitizer: ReturnType<typeof createSanitizer> | undefined;
 
 /**
  * Takes markdown content with HTML and produces a sanitized HTML string
@@ -188,7 +188,10 @@ export const contentToSanitizedHtml = ({
     const renderedContent = inline
       ? md.renderInline(content)
       : md.render(content);
-    const sanitizedContent = purify.sanitize(renderedContent, purifyConfig);
+    const sanitizedContent = (sanitizer ??= createSanitizer()).sanitize(
+      renderedContent,
+      purifyConfig
+    );
     return sanitizedContent;
   } catch (e) {
     logError(new Error('Could not sanitize/parse content string.'), {error: e});

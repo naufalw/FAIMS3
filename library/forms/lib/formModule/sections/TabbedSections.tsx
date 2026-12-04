@@ -83,7 +83,8 @@ const scrollToField = (fieldId: string): boolean => {
  *
  * @param element - The DOM element to scroll to
  */
-const toolBarHeight = document.getElementById('app-bar')?.clientHeight ?? 80;
+const getToolBarHeight = () =>
+  document.getElementById('app-bar')?.clientHeight ?? 80;
 const scrollToElement = (element: HTMLElement | null): void => {
   if (element) {
     const rect = element.getBoundingClientRect();
@@ -102,7 +103,7 @@ const scrollToElement = (element: HTMLElement | null): void => {
 
     window.scrollTo(
       0,
-      rect.top - windowRect.top - toolBarHeight - safeAreaInsetTop
+      rect.top - windowRect.top - getToolBarHeight() - safeAreaInsetTop
     );
   }
 };
