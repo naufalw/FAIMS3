@@ -2,6 +2,7 @@ packages:
   - api
   - app
   - web
+  - ai
   - library/data-model
   - library/forms
   - library/build-config

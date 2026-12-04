@@ -32,7 +32,7 @@
     "generate-build-config": "pnpm --filter=@faims3/build-config run generate",
     "validate-build-config": "pnpm --filter=@faims3/build-config run validate",
     "test:scripts": "bash scripts/test/deployment-scripts.test.sh",
-    "dev": "turbo dev --filter=@faims3/app --filter=@faims3/web --filter=@faims3/api --filter=@faims3/data-model --filter=@faims3/build-config",
+    "dev": "turbo dev --filter=@faims3/app --filter=@faims3/web --filter=@faims3/api --filter=@faims3/ai --filter=@faims3/data-model --filter=@faims3/build-config",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "format": "oxfmt .",

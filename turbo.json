@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "ui":"tui",
   "tasks": {
     "lint": {},
     "typecheck": {
@@ -31,6 +32,17 @@
       "dependsOn": ["^build"],
       "cache": false,
       "outputs": [],
+      "persistent": true
+    },
+    "@faims3/ai#dev": {
+      "dependsOn": ["^build"],
+      "with": ["@faims3/ai#dev:server"],
+      "cache": false,
+      "persistent": true
+    },
+    "@faims3/ai#dev:server": {
+      "dependsOn": ["^build"],
+      "cache": false,
       "persistent": true
     },
     "@faims3/data-model#dev": {
