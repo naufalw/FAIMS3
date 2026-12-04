@@ -3,11 +3,10 @@
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type {RequestHandler} from 'express';
-import {z} from 'zod';
-import {SurveyEditError, type SurveyDraft} from './surveyDraft.ts';
-import {formLocationSchema, idSchema} from './tools/_schema.ts';
-import {edit, getForm, toolResult} from './tools/_shared.ts';
+import type {SurveyDraft} from './surveyDraft.ts';
+import {toolResult} from './tools/_shared.ts';
 import {registerFieldTools} from './tools/fields.ts';
+import {registerSectionTools} from './tools/sections.ts';
 
 function createSurveyMcp(draft: SurveyDraft) {
   const server = new McpServer({
@@ -25,32 +24,7 @@ function createSurveyMcp(draft: SurveyDraft) {
     () => toolResult(draft.read())
   );
 
-  server.registerTool(
-    'add_section',
-    {
-      description:
-        'Append a new section to an existing form. Section IDs are unique within the survey.',
-      inputSchema: {
-        ...formLocationSchema,
-        sectionId: idSchema.describe('New section ID'),
-        label: z.string().trim().min(1),
-      },
-      annotations: {destructiveHint: false, openWorldHint: false},
-    },
-    ({formId, sectionId, label, expectedRevision}) =>
-      edit(draft, expectedRevision, ({uiSpec}) => {
-        const form = getForm(uiSpec, formId);
-        if (Object.hasOwn(uiSpec.views, sectionId)) {
-          throw new SurveyEditError(
-            'invalid_edit',
-            `Section "${sectionId}" already exists.`
-          );
-        }
-        uiSpec.views[sectionId] = {label, fields: []};
-        form.views.push(sectionId);
-      })
-  );
-
+  registerSectionTools(server, draft);
   registerFieldTools(server, draft);
   return server;
 }
