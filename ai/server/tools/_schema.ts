@@ -1,7 +1,5 @@
-import z from "zod";
-
-
-
+import z from 'zod';
+import {dataModel} from '../dataModel.ts';
 
 export const idSchema = z
   .string()
@@ -12,17 +10,29 @@ export const idSchema = z
     {
       message: 'Reserved ID',
     }
-);
+  );
 
 export const formLocationSchema = {
   formId: idSchema.describe('Form ID from notebook.uiSpec.viewsets'),
   expectedRevision: z
     .int()
     .nonnegative()
-    .describe('Revision returned by get_survey or the last successful edit'),
+    .describe(
+      'Revision returned by get_survey_structure or the last successful edit'
+    ),
 };
 
 export const sectionLocationSchema = {
   ...formLocationSchema,
   sectionId: idSchema.describe('Section ID in the selected form'),
 };
+
+export const conditionSchema =
+  dataModel.ConditionalExpressionSchema.nullable().describe(
+    'The complete visibility condition, or null to clear it'
+  );
+
+export const responseModeSchema = z
+  .enum(['notebook', 'summary'])
+  .optional()
+  .describe('Response format. Defaults to the full notebook.');

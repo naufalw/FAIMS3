@@ -23,23 +23,82 @@ export function createSurveyDraft(initialNotebook: unknown) {
   function edit(
     expectedRevision: number,
     apply: (notebook: NotebookDefinition) => void
+  ): ReturnType<typeof read>;
+  function edit(
+    expectedRevision: number,
+    apply: (notebook: NotebookDefinition) => void,
+    responseMode: 'summary'
+  ): ReturnType<typeof summarizeEdit> & {revision: number};
+  function edit(
+    expectedRevision: number,
+    apply: (notebook: NotebookDefinition) => void,
+    responseMode?: 'summary'
   ) {
     if (expectedRevision !== revision) {
       throw new SurveyEditError(
         'revision_conflict',
-        'The draft has changed. Read it with get_survey before retrying.'
+        'The draft has changed. Read it with get_survey_structure before retrying.'
       );
     }
 
-
     const candidate = structuredClone(notebook);
     apply(candidate);
-    notebook = dataModel.normalizeNotebookUiSpecification(candidate);
+    const next = dataModel.normalizeNotebookUiSpecification(candidate);
+    const summary =
+      responseMode === 'summary' ? summarizeEdit(notebook, next) : undefined;
+    notebook = next;
     revision += 1;
-    return read();
+    return summary ? {revision, ...summary} : read();
   }
 
-  return {read, edit};
+  return {read, edit, getRevision: () => revision};
+}
+
+function summarizeEdit(before: NotebookDefinition, after: NotebookDefinition) {
+  const counts: Record<string, number> = {};
+  const changedIds = (
+    kind: string,
+    previous: Record<string, unknown>,
+    current: Record<string, unknown>
+  ) => {
+    return [
+      ...new Set([...Object.keys(previous), ...Object.keys(current)]),
+    ].filter(id => {
+      if (JSON.stringify(previous[id]) === JSON.stringify(current[id]))
+        return false;
+      const change = !Object.hasOwn(previous, id)
+        ? 'Created'
+        : !Object.hasOwn(current, id)
+          ? 'Deleted'
+          : 'Updated';
+      const key = `${kind}${change}`;
+      counts[key] = (counts[key] ?? 0) + 1;
+      return true;
+    });
+  };
+  const changedFieldIds = changedIds(
+    'fields',
+    before.uiSpec.fields,
+    after.uiSpec.fields
+  );
+  const changedSectionIds = changedIds(
+    'sections',
+    before.uiSpec.views,
+    after.uiSpec.views
+  );
+  const changedFormIds = changedIds(
+    'forms',
+    before.uiSpec.viewsets,
+    after.uiSpec.viewsets
+  );
+  return {
+    counts,
+    changedFieldIds,
+    changedSectionIds,
+    changedFormIds,
+    blockers: [],
+    warnings: [],
+  };
 }
 
 export type SurveyDraft = ReturnType<typeof createSurveyDraft>;

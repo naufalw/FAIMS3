@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import {dataModel, type NotebookDefinition} from '../dataModel.ts';
+import {createSurveyDraft} from '../surveyDraft.ts';
+import {registerChoiceTools} from './choiceTools.ts';
+import {registerFieldTools} from './fields.ts';
+
+const location = {formId: 'survey', sectionId: 'main'};
+const condition = (
+  field: string,
+  operator = 'equal',
+  value: unknown = 'Yes'
+) => ({
+  field,
+  operator,
+  value,
+});
+const valueChanges = [
+  {from: 'Yes', to: 'yes'},
+  {from: 'None', to: 'none'},
+];
+const optionList = [
+  {value: 'Yes', label: 'Yes label'},
+  {value: 'None', label: 'None label'},
+];
+
+function field(
+  name: string,
+  componentName: string,
+  parameters: Record<string, unknown> = {},
+  extra: Partial<NotebookDefinition['uiSpec']['fields'][string]> = {}
+): NotebookDefinition['uiSpec']['fields'][string] {
+  return {
+    'component-namespace': 'faims-custom',
+    'component-name': componentName,
+    'type-returned': 'faims-core::String',
+    'component-parameters': {name, label: name, ...parameters},
+    exportName: name,
+    ...extra,
+  };
+}
+
+function choice(
+  name: string,
+  extra: Partial<NotebookDefinition['uiSpec']['fields'][string]> = {}
+) {
+  return field(
+    name,
+    'MultiSelect',
+    {
+      ElementProps: {
+        options: structuredClone(optionList),
+        exclusiveOptions: ['None'],
+        enableOtherOption: true,
+      },
+    },
+    {...extra, 'type-returned': 'faims-core::Array'}
+  );
+}
+
+function notebook(
+  fields: NotebookDefinition['uiSpec']['fields']
+): NotebookDefinition {
+  return dataModel.normalizeNotebookUiSpecification({
+    uiSpec: {
+      schemaVersion: dataModel.CURRENT_NOTEBOOK_UI_SCHEMA_VERSION,
+      fields,
+      views: {[location.sectionId]: {fields: Object.keys(fields)}},
+      viewsets: {[location.formId]: {views: [location.sectionId]}},
+      visible_types: [location.formId],
+      settings: {showQrCodeButton: false},
+    },
+    metadata: {
+      information: {
+        notebookVersion: '',
+        purposeMarkdown: '',
+        projectLeadLabel: '',
+        leadInstitution: '',
+      },
+    },
+  });
+}
+
+type TestCall = (request: Parameters<Client['callTool']>[0]) => Promise<{
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+}>;
+
+async function withTools(
+  initial: NotebookDefinition,
+  run: (
+    call: TestCall,
+    draft: ReturnType<typeof createSurveyDraft>
+  ) => Promise<void>
+) {
+  const draft = createSurveyDraft(initial);
+  const server = new McpServer({name: 'test', version: '1'});
+  registerChoiceTools(server, draft);
+  registerFieldTools(server, draft);
+  const client = new Client({name: 'test', version: '1'});
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    await run(async request => {
+      const result = await client.callTool(request);
+      return {
+        ...result,
+        structuredContent: result.structuredContent as
+          | Record<string, unknown>
+          | undefined,
+      };
+    }, draft);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+}
+
+function bulk(
+  call: TestCall,
+  fields: Array<
+    typeof location & {fieldId: string; valueChanges: typeof valueChanges}
+  >,
+  overrides: Record<string, unknown> = {}
+) {
+  return call({
+    name: 'bulk_update_option_values',
+    arguments: {
+      mode: 'preview',
+      referencePolicy: 'propagate',
+      expectedRevision: 0,
+      fields,
+      ...overrides,
+    },
+  });
+}
+
+test('previews and atomically swaps values, nested rules, option conditions and defaults by field ID', async () => {
+  const initial = notebook({
+    a: choice('a', {initialValue: ['Yes', 'None', 'stale']}),
+    b: choice('b'),
+    affected: field(
+      'affected',
+      'TextField',
+      {},
+      {
+        condition: {
+          operator: 'and',
+          conditions: [
+            {
+              operator: 'or',
+              conditions: [
+                condition('a', 'contains-one-of', ['Yes', 'None']),
+                condition('b'),
+              ],
+            },
+            condition('a', 'does-not-contain', 'None'),
+          ],
+        },
+      }
+    ),
+    picker: field('picker', 'RadioGroup', {
+      ElementProps: {
+        options: [
+          {label: 'Visible', value: 'visible', condition: condition('a')},
+        ],
+      },
+    }),
+    template: field('template', 'TemplatedStringField', {
+      template: 'Vehicle {{ a }}',
+    }),
+    computed: field('computed', 'ComputedText', {
+      expression: '{b} == "Yes" ? "selected" : "other"',
+    }),
+  });
+  initial.uiSpec.views.main.condition = condition('a', 'contains', 'Yes');
+  await withTools(initial, async (call, draft) => {
+    const requests = [
+      {
+        ...location,
+        fieldId: 'a',
+        valueChanges: [
+          {from: 'Yes', to: 'None'},
+          {from: 'None', to: 'Yes'},
+        ],
+      },
+    ];
+    const before = draft.read();
+    const preview = (
+      await bulk(call, requests, {
+        includeChanges: true,
+        cleanupDanglingValues: true,
+      })
+    ).structuredContent!;
+    assert.equal(preview.canApply, true, JSON.stringify(preview));
+    assert.equal(preview.revision, 0);
+    assert.deepEqual(draft.read(), before);
+    assert.ok(
+      (preview.warnings as {type: string}[]).some(
+        warning => warning.type === 'templated-string'
+      )
+    );
+    assert.ok(
+      (preview.warnings as {type: string}[]).some(
+        warning => warning.type === 'dangling-choice-value'
+      )
+    );
+
+    const mismatch = await bulk(call, requests, {
+      mode: 'apply',
+      planDigest: '0'.repeat(64),
+      cleanupDanglingValues: true,
+    });
+    assert.equal(mismatch.structuredContent?.code, 'plan_digest_mismatch');
+    assert.deepEqual(draft.read(), before);
+
+    const applied = await bulk(call, requests, {
+      mode: 'apply',
+      planDigest: preview.planDigest,
+      cleanupDanglingValues: true,
+    });
+    assert.equal(applied.isError, undefined, JSON.stringify(applied));
+    assert.equal(applied.structuredContent?.revision, 1);
+    assert.equal(Object.hasOwn(applied.structuredContent!, 'notebook'), false);
+    assert.equal(Object.hasOwn(applied.structuredContent!, 'changes'), false);
+    const {uiSpec} = draft.read().notebook;
+    assert.deepEqual(uiSpec.fields.a['component-parameters'].ElementProps, {
+      options: [
+        {value: 'None', label: 'Yes label'},
+        {value: 'Yes', label: 'None label'},
+      ],
+      exclusiveOptions: ['Yes'],
+      enableOtherOption: true,
+    });
+    assert.deepEqual(uiSpec.fields.a.initialValue, ['None', 'Yes']);
+    assert.deepEqual(uiSpec.fields.b, before.notebook.uiSpec.fields.b);
+    assert.deepEqual(uiSpec.fields.affected.condition?.conditions, [
+      {
+        operator: 'or',
+        conditions: [
+          condition('a', 'contains-one-of', ['None', 'Yes']),
+          condition('b'),
+        ],
+      },
+      condition('a', 'does-not-contain', 'Yes'),
+    ]);
+    assert.deepEqual(
+      uiSpec.views.main.condition,
+      condition('a', 'contains', 'None')
+    );
+    assert.deepEqual(
+      uiSpec.fields.picker['component-parameters'].ElementProps,
+      {
+        options: [
+          {
+            label: 'Visible',
+            value: 'visible',
+            condition: condition('a', 'equal', 'None'),
+          },
+        ],
+      }
+    );
+    assert.equal(
+      (await bulk(call, requests, {mode: 'apply'})).structuredContent?.code,
+      'revision_conflict'
+    );
+    assert.equal(draft.getRevision(), 1);
+  });
+});
+
+test('rejects collisions, opaque comparisons, reject-policy references, and generic edits without saving', async () => {
+  const initial = notebook({
+    a: choice('a'),
+    dependent: field(
+      'dependent',
+      'TextField',
+      {},
+      {condition: condition('a', 'regex', '^Yes')}
+    ),
+  });
+  await withTools(initial, async (call, draft) => {
+    const before = draft.read();
+    const requests = [{...location, fieldId: 'a', valueChanges}];
+    const blocked = await bulk(call, requests, {mode: 'apply'});
+    assert.equal(blocked.structuredContent?.code, 'blocked_plan');
+    assert.deepEqual(
+      (blocked.structuredContent?.blockers as unknown[] | undefined)?.[0],
+      {
+        ...location,
+        fieldId: 'dependent',
+        path: 'condition',
+        type: 'field-condition',
+        message: 'Cannot safely rewrite the "regex" comparison against "a".',
+      }
+    );
+    const collision = await bulk(call, [
+      {...requests[0], valueChanges: [{from: 'Yes', to: 'None'}]},
+    ]);
+    assert.equal(collision.structuredContent?.canApply, false);
+    const reject = await bulk(call, requests, {
+      mode: 'apply',
+      referencePolicy: 'reject',
+    });
+    assert.equal(reject.structuredContent?.code, 'blocked_plan');
+    const bypass = await call({
+      name: 'update_field',
+      arguments: {
+        ...location,
+        fieldId: 'a',
+        expectedRevision: 0,
+        parameters: {
+          ElementProps: {
+            options: [{label: 'Yes', value: 'yes'}, optionList[1]],
+          },
+        },
+      },
+    });
+    assert.match(
+      String(bypass.structuredContent?.message),
+      /bulk_update_option_values/
+    );
+    assert.deepEqual(draft.read(), before);
+
+    const summary = await call({
+      name: 'update_field',
+      arguments: {
+        ...location,
+        fieldId: 'a',
+        expectedRevision: 0,
+        responseMode: 'summary',
+        parameters: {label: 'Updated label'},
+      },
+    });
+    assert.deepEqual(summary.structuredContent?.changedFieldIds, ['a']);
+    assert.equal(Object.hasOwn(summary.structuredContent!, 'notebook'), false);
+    const full = await call({
+      name: 'update_field',
+      arguments: {
+        ...location,
+        fieldId: 'a',
+        expectedRevision: 1,
+        parameters: {label: 'Full response'},
+      },
+    });
+    assert.ok(full.structuredContent?.notebook);
+  });
+});
+
+test('rewrites supported computed literal comparisons and rejects opaque expressions', async () => {
+  const initial = notebook({
+    a: field('a', 'RadioGroup', {
+      ElementProps: {options: structuredClone(optionList)},
+    }),
+    safe: field('safe', 'ComputedText', {
+      expression: '{a} == "Yes" ? "chosen" : "other"',
+    }),
+    unsafe: field('unsafe', 'ComputedText', {
+      expression: '({a} == "Yes" || {a} == "None") ? "chosen" : "other"',
+    }),
+  });
+  const requests = [{...location, fieldId: 'a', valueChanges}];
+  await withTools(initial, async (call, draft) => {
+    const blocked = await bulk(call, requests, {mode: 'apply'});
+    assert.equal(blocked.structuredContent?.code, 'blocked_plan');
+    assert.equal(draft.getRevision(), 0);
+  });
+  initial.uiSpec.fields.unsafe['component-parameters'].expression =
+    '"Vehicle " & {a}';
+  await withTools(initial, async (call, draft) => {
+    const result = await bulk(call, requests, {
+      mode: 'apply',
+      includeChanges: true,
+    });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    const {fields} = draft.read().notebook.uiSpec;
+    assert.equal(
+      fields.safe['component-parameters'].expression,
+      '{a} == "yes" ? "chosen" : "other"'
+    );
+    assert.equal(
+      fields.unsafe['component-parameters'].expression,
+      '"Vehicle " & {a}'
+    );
+  });
+});
+
+test('migrates 173 choices and 125 visibility rules in one read, preview and apply', async () => {
+  const choices = Array.from({length: 173}, (_, i) => {
+    const id = `choice-${i}`;
+    return [id, choice(id)] as const;
+  });
+  const dependants = Array.from({length: 125}, (_, i) => {
+    const id = `dependent-${i}`;
+    return [
+      id,
+      field(
+        id,
+        'TextField',
+        {},
+        {condition: condition(`choice-${i}`, 'contains')}
+      ),
+    ] as const;
+  });
+  await withTools(
+    notebook(Object.fromEntries([...choices, ...dependants])),
+    async (call, draft) => {
+      const read = await call({
+        name: 'list_choice_fields',
+        arguments: {formId: location.formId},
+      });
+      const rows = read.structuredContent?.fields as {
+        fieldId: string;
+        referenceCounts: Record<string, number>;
+      }[];
+      assert.equal(rows.length, 173);
+      assert.equal(
+        rows.filter(row => row.referenceCounts['field-condition'] === 1).length,
+        125
+      );
+      const requests = rows.map(({fieldId}) => ({
+        ...location,
+        fieldId,
+        valueChanges,
+      }));
+      const preview = await bulk(call, requests);
+      assert.equal(
+        preview.structuredContent?.canApply,
+        true,
+        JSON.stringify(preview)
+      );
+      assert.equal(draft.getRevision(), 0);
+      const apply = await bulk(call, requests, {
+        mode: 'apply',
+        planDigest: preview.structuredContent?.planDigest,
+      });
+      assert.equal(apply.isError, undefined, JSON.stringify(apply));
+      assert.equal(draft.getRevision(), 1);
+      assert.equal(
+        (
+          apply.structuredContent?.counts as Record<string, number> | undefined
+        )?.['field-condition'],
+        125
+      );
+      for (const response of [read, preview, apply]) {
+        assert.equal(
+          Object.hasOwn(response.structuredContent!, 'notebook'),
+          false
+        );
+        assert.equal(
+          Object.hasOwn(response.structuredContent!, 'changes'),
+          false
+        );
+      }
+      assert.ok(
+        JSON.stringify(apply.structuredContent).length <
+          JSON.stringify(draft.read().notebook).length / 10
+      );
+    }
+  );
+});

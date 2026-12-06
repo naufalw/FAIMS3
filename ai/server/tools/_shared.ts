@@ -2,14 +2,12 @@ import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
 
-
 export function getForm(spec: NotebookDefinition['uiSpec'], formId: string) {
   if (!Object.hasOwn(spec.viewsets, formId)) {
     throw new SurveyEditError('invalid_edit', `Unknown form "${formId}".`);
   }
   return spec.viewsets[formId];
 }
-
 
 export function getSection(
   spec: NotebookDefinition['uiSpec'],
@@ -28,16 +26,20 @@ export function getSection(
   return spec.views[sectionId];
 }
 
-
 export function edit(
   draft: SurveyDraft,
   expectedRevision: number,
-  apply: (notebook: NotebookDefinition) => void
+  apply: (notebook: NotebookDefinition) => void,
+  responseMode?: 'notebook' | 'summary'
 ) {
   try {
-    return toolResult(draft.edit(expectedRevision, apply));
+    return toolResult(
+      responseMode === 'summary'
+        ? draft.edit(expectedRevision, apply, 'summary')
+        : draft.edit(expectedRevision, apply)
+    );
   } catch (error) {
-    return surveyToolError(error, draft.read().revision);
+    return surveyToolError(error, draft.getRevision());
   }
 }
 
@@ -61,4 +63,26 @@ export function toolResult(
     structuredContent: data,
     ...(isError ? {isError} : {}),
   };
+}
+
+export function validateFormCondition(
+  uiSpec: NotebookDefinition['uiSpec'],
+  formId: string,
+  condition: NonNullable<
+    NotebookDefinition['uiSpec']['views'][string]['condition']
+  > | null
+) {
+  const formFields = new Set(dataModel.fieldIdsForViewset(uiSpec, formId));
+  for (const referenceId of dataModel.getDependantFields(condition)) {
+    if (
+      !formFields.has(referenceId) ||
+      !Object.hasOwn(uiSpec.fields, referenceId)
+    ) {
+      throw new SurveyEditError(
+        'invalid_edit',
+        `Condition references field "${referenceId}", which is not in form "${formId}".`
+      );
+    }
+  }
+  dataModel.compileExpression(condition);
 }

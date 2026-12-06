@@ -1,8 +1,21 @@
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
-import {idSchema, sectionLocationSchema} from './_schema.ts';
-import {edit, getSection, surveyToolError, toolResult} from './_shared.ts';
+import {
+  conditionSchema,
+  idSchema,
+  sectionLocationSchema,
+  responseModeSchema,
+} from './_schema.ts';
+import {
+  edit,
+  getSection,
+  surveyToolError,
+  toolResult,
+  validateFormCondition,
+} from './_shared.ts';
+import {changesExistingOptionValues} from './choiceValues.ts';
+import {findFieldReferences} from './fieldReferences.ts';
 
 const {FieldDefinitionSchema, BaseFieldParametersSchema} = dataModel;
 
@@ -37,8 +50,9 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'create_field',
     {
       description:
-        'Append a field to an existing section using a FAIMS field definition. Use get_survey to see examples. Field IDs are unique within the survey.',
+        'Append a field to an existing section using a FAIMS field definition. Use get_field_type to see the field configuration schema. Field IDs are unique within the survey.',
       inputSchema: {
+        responseMode: responseModeSchema,
         ...sectionLocationSchema,
         fieldId: idSchema.describe('New field ID'),
         field: FieldDefinitionSchema.extend({
@@ -51,24 +65,29 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
       },
       annotations: {destructiveHint: false, openWorldHint: false},
     },
-    ({formId, sectionId, fieldId, field, expectedRevision}) =>
-      edit(draft, expectedRevision, ({uiSpec}) => {
-        const section = getSection(uiSpec, formId, sectionId);
-        if (Object.hasOwn(uiSpec.fields, fieldId)) {
-          throw new SurveyEditError(
-            'invalid_edit',
-            `Field "${fieldId}" already exists.`
-          );
-        }
-        uiSpec.fields[fieldId] = {
-          ...field,
-          'component-parameters': {
-            ...field['component-parameters'],
-            name: fieldId,
-          },
-        };
-        section.fields.push(fieldId);
-      })
+    ({formId, sectionId, fieldId, field, expectedRevision, responseMode}) =>
+      edit(
+        draft,
+        expectedRevision,
+        ({uiSpec}) => {
+          const section = getSection(uiSpec, formId, sectionId);
+          if (Object.hasOwn(uiSpec.fields, fieldId)) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              `Field "${fieldId}" already exists.`
+            );
+          }
+          uiSpec.fields[fieldId] = {
+            ...field,
+            'component-parameters': {
+              ...field['component-parameters'],
+              name: fieldId,
+            },
+          };
+          section.fields.push(fieldId);
+        },
+        responseMode
+      )
   );
 
   server.registerTool(
@@ -77,6 +96,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
       description:
         'Update a field’s component parameters, such as label, required, or helperText. Unspecified parameters are kept.',
       inputSchema: {
+        responseMode: responseModeSchema,
         ...fieldLocation,
         expectedRevision: revisionSchema,
         parameters: BaseFieldParametersSchema.omit({name: true})
@@ -86,16 +106,60 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
       },
       annotations: {openWorldHint: false},
     },
-    ({formId, sectionId, fieldId, parameters, expectedRevision}) =>
-      edit(draft, expectedRevision, ({uiSpec}) => {
-        const {field} = locateField(uiSpec, formId, sectionId, fieldId);
-        const current = field['component-parameters'];
-        field['component-parameters'] = {
-          ...current,
-          ...parameters,
-          name: current.name,
-        };
-      })
+    ({
+      formId,
+      sectionId,
+      fieldId,
+      parameters,
+      expectedRevision,
+      responseMode,
+    }) =>
+      edit(
+        draft,
+        expectedRevision,
+        ({uiSpec}) => {
+          const {field} = locateField(uiSpec, formId, sectionId, fieldId);
+          if (changesExistingOptionValues(field, parameters)) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              'Changes to existing option values require bulk_update_option_values so references can be checked and updated.'
+            );
+          }
+          const current = field['component-parameters'];
+          field['component-parameters'] = {
+            ...current,
+            ...parameters,
+            name: current.name,
+          };
+        },
+        responseMode
+      )
+  );
+
+  server.registerTool(
+    'update_field_condition',
+    {
+      description:
+        'Replace a field’s visibility condition or clear it with null. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Conditions can reference fields in the same form.',
+      inputSchema: {
+        responseMode: responseModeSchema,
+        ...fieldLocation,
+        expectedRevision: revisionSchema,
+        condition: conditionSchema,
+      },
+      annotations: {destructiveHint: false, openWorldHint: false},
+    },
+    ({formId, sectionId, fieldId, expectedRevision, condition, responseMode}) =>
+      edit(
+        draft,
+        expectedRevision,
+        ({uiSpec}) => {
+          const {field} = locateField(uiSpec, formId, sectionId, fieldId);
+          validateFormCondition(uiSpec, formId, condition);
+          field.condition = condition;
+        },
+        responseMode
+      )
   );
 
   server.registerTool(
@@ -108,8 +172,37 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     ({formId, sectionId, fieldId}) => {
       const {notebook, revision} = draft.read();
       try {
-        const {field} = locateField(notebook.uiSpec, formId, sectionId, fieldId);
+        const {field} = locateField(
+          notebook.uiSpec,
+          formId,
+          sectionId,
+          fieldId
+        );
         return toolResult({formId, sectionId, fieldId, field, revision});
+      } catch (error) {
+        return surveyToolError(error, revision);
+      }
+    }
+  );
+
+  server.registerTool(
+    'get_field_references',
+    {
+      description:
+        'Find where a field is referenced within its form, including visibility conditions, computed expressions, templates, and form display settings.',
+      inputSchema: fieldLocation,
+      annotations: {readOnlyHint: true, openWorldHint: false},
+    },
+    ({formId, sectionId, fieldId}) => {
+      const {notebook, revision} = draft.read();
+      try {
+        locateField(notebook.uiSpec, formId, sectionId, fieldId);
+        const references = findFieldReferences(
+          notebook.uiSpec,
+          formId,
+          fieldId
+        );
+        return toolResult({formId, sectionId, fieldId, revision, references});
       } catch (error) {
         return surveyToolError(error, revision);
       }
@@ -121,23 +214,32 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     {
       description:
         'Delete a field from its section and the survey. Rejects fields shared with another section.',
-      inputSchema: {...fieldLocation, expectedRevision: revisionSchema},
+      inputSchema: {
+        responseMode: responseModeSchema,
+        ...fieldLocation,
+        expectedRevision: revisionSchema,
+      },
       annotations: {destructiveHint: true, openWorldHint: false},
     },
-    ({formId, sectionId, fieldId, expectedRevision}) =>
-      edit(draft, expectedRevision, ({uiSpec}) => {
-        const {section} = locateField(uiSpec, formId, sectionId, fieldId);
-        const otherSection = Object.entries(uiSpec.views).find(
-          ([id, view]) => id !== sectionId && view.fields.includes(fieldId)
-        );
-        if (otherSection) {
-          throw new SurveyEditError(
-            'invalid_edit',
-            `Field "${fieldId}" is also used in section "${otherSection[0]}".`
+    ({formId, sectionId, fieldId, expectedRevision, responseMode}) =>
+      edit(
+        draft,
+        expectedRevision,
+        ({uiSpec}) => {
+          const {section} = locateField(uiSpec, formId, sectionId, fieldId);
+          const otherSection = Object.entries(uiSpec.views).find(
+            ([id, view]) => id !== sectionId && view.fields.includes(fieldId)
           );
-        }
-        section.fields = section.fields.filter(id => id !== fieldId);
-        delete uiSpec.fields[fieldId];
-      })
+          if (otherSection) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              `Field "${fieldId}" is also used in section "${otherSection[0]}".`
+            );
+          }
+          section.fields = section.fields.filter(id => id !== fieldId);
+          delete uiSpec.fields[fieldId];
+        },
+        responseMode
+      )
   );
 }
