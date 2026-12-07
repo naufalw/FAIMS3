@@ -99,7 +99,7 @@ export function registerSectionTools(server: McpServer, draft: SurveyDraft) {
     'update_section_condition',
     {
       description:
-        'Replace a section’s visibility condition or clear it with null. Conditions can reference fields in the same form.',
+        'Replace a section’s visibility condition or clear it with null. Supports same-form, parent-record, linked-record, and notebook metadata references.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...sectionLocationSchema,
@@ -111,9 +111,10 @@ export function registerSectionTools(server: McpServer, draft: SurveyDraft) {
       edit(
         draft,
         expectedRevision,
-        ({uiSpec}) => {
+        notebook => {
+          const {uiSpec} = notebook;
           const section = getSection(uiSpec, formId, sectionId);
-          validateFormCondition(uiSpec, formId, condition);
+          validateFormCondition(notebook, formId, condition);
           if (condition === null) {
             delete section.condition;
           } else {

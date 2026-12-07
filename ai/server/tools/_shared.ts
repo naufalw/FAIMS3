@@ -1,6 +1,10 @@
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
+import {
+  conditionReferences,
+  conditionReferenceScope,
+} from './conditionReferences.ts';
 
 export function getForm(spec: NotebookDefinition['uiSpec'], formId: string) {
   if (!Object.hasOwn(spec.viewsets, formId)) {
@@ -66,21 +70,18 @@ export function toolResult(
 }
 
 export function validateFormCondition(
-  uiSpec: NotebookDefinition['uiSpec'],
+  notebook: NotebookDefinition,
   formId: string,
   condition: NonNullable<
     NotebookDefinition['uiSpec']['views'][string]['condition']
   > | null
 ) {
-  const formFields = new Set(dataModel.fieldIdsForViewset(uiSpec, formId));
-  for (const referenceId of dataModel.getDependantFields(condition)) {
-    if (
-      !formFields.has(referenceId) ||
-      !Object.hasOwn(uiSpec.fields, referenceId)
-    ) {
+  const canReference = conditionReferenceScope(notebook, formId);
+  for (const {fieldId} of conditionReferences(condition)) {
+    if (!canReference(fieldId)) {
       throw new SurveyEditError(
         'invalid_edit',
-        `Condition references field "${referenceId}", which is not in form "${formId}".`
+        `Condition references unavailable field "${fieldId}" in form "${formId}".`
       );
     }
   }

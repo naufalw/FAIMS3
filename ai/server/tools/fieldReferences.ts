@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
+import {
+  conditionReferences,
+  fieldChoiceOptions,
+} from './conditionReferences.ts';
 
-const {
-  CompiledChoiceOptionSchema,
-  extractExpressionReferences,
-  getDependantFields,
-} = dataModel;
+const {CompiledChoiceOptionSchema, extractExpressionReferences} = dataModel;
 
 type FieldReference =
   | {type: 'section-condition'; sectionId: string}
@@ -38,7 +38,7 @@ export function findFieldReferences(
   for (const sectionId of new Set(form.views)) {
     const section = uiSpec.views[sectionId];
     if (!section) continue;
-    if (getDependantFields(section.condition).has(targetId)) {
+    if (conditionFieldIds(section.condition).has(targetId)) {
       references.push({type: 'section-condition', sectionId});
     }
 
@@ -66,7 +66,7 @@ export function fieldDependencies(
   field: NotebookDefinition['uiSpec']['fields'][string]
 ): FieldDependency[] {
   const dependencies: FieldDependency[] = [];
-  const conditionFields = getDependantFields(field.condition);
+  const conditionFields = conditionFieldIds(field.condition);
   if (conditionFields.size) {
     dependencies.push({
       type: 'field-condition',
@@ -74,30 +74,43 @@ export function fieldDependencies(
     });
   }
 
-  const params = field['component-parameters'];
-  const elementProps = params.ElementProps;
-  const options =
-    elementProps &&
-    typeof elementProps === 'object' &&
-    'options' in elementProps
-      ? elementProps.options
-      : undefined;
-  if (Array.isArray(options)) {
-    options.forEach((option, optionIndex) => {
-      const parsed = CompiledChoiceOptionSchema.safeParse(option);
-      if (!parsed.success) return;
-      const fieldIds = [...getDependantFields(parsed.data.condition)];
-      if (fieldIds.length) {
-        dependencies.push({
-          type: 'option-condition',
-          optionIndex,
-          optionValue: parsed.data.value,
-          fieldIds,
-        });
-      }
-    });
+  for (const {option, index} of parsedChoiceOptions(field)) {
+    const fieldIds = [...conditionFieldIds(option.condition)];
+    if (fieldIds.length) {
+      dependencies.push({
+        type: 'option-condition',
+        optionIndex: index,
+        optionValue: option.value,
+        fieldIds,
+      });
+    }
   }
+  return [...dependencies, ...derivedFieldDependencies(field)];
+}
 
+function conditionFieldIds(condition: unknown): Set<string> {
+  return new Set(
+    Array.from(conditionReferences(condition), ref => ref.fieldId)
+  );
+}
+
+export function* parsedChoiceOptions(
+  field: NotebookDefinition['uiSpec']['fields'][string]
+) {
+  for (const [index, option] of fieldChoiceOptions(field).entries()) {
+    const parsed = CompiledChoiceOptionSchema.safeParse(option);
+    if (parsed.success) yield {option: parsed.data, index};
+  }
+}
+
+export function derivedFieldDependencies(
+  field: NotebookDefinition['uiSpec']['fields'][string]
+) {
+  const dependencies: {
+    type: 'computed-expression' | 'templated-string';
+    fieldIds: string[];
+  }[] = [];
+  const params = field['component-parameters'];
   const component = field['component-name'];
   if (
     (component === 'ComputedNumber' || component === 'ComputedText') &&

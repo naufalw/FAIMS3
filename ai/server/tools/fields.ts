@@ -140,7 +140,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'update_field_condition',
     {
       description:
-        'Replace a field’s visibility condition or clear it with null. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Conditions can reference fields in the same form.',
+        'Replace a field’s visibility condition or clear it with null. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Supports same-form, parent-record, linked-record, and notebook metadata references.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...fieldLocation,
@@ -153,9 +153,10 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
       edit(
         draft,
         expectedRevision,
-        ({uiSpec}) => {
+        notebook => {
+          const {uiSpec} = notebook;
           const {field} = locateField(uiSpec, formId, sectionId, fieldId);
-          validateFormCondition(uiSpec, formId, condition);
+          validateFormCondition(notebook, formId, condition);
           field.condition = condition;
         },
         responseMode

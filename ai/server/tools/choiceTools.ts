@@ -5,7 +5,8 @@ import {z} from 'zod';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
 import {formLocationSchema, idSchema} from './_schema.ts';
 import {getForm, surveyToolError, toolResult} from './_shared.ts';
-import {buildChoiceReferenceGraph, isRecord} from './choiceReferences.ts';
+import {buildChoiceReferenceGraph} from './choiceReferences.ts';
+import {isRecord} from './conditionReferences.ts';
 import {
   choiceFieldChangeSchema,
   planOptionValueUpdate,

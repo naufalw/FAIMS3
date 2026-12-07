@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
-import {fieldDependencies} from './fieldReferences.ts';
+import {derivedFieldDependencies} from './fieldReferences.ts';
+import {
+  conditionReferences,
+  fieldChoiceOptions,
+  isRecord,
+} from './conditionReferences.ts';
 
 type UiSpec = NotebookDefinition['uiSpec'];
 type Field = UiSpec['fields'][string];
@@ -13,6 +18,10 @@ export type ChoiceLocation = {
   path: string;
 };
 
+// Choice reference
+// Its either the condition, which adds node
+// or (templated string | computed expression): reference inside a template or formula
+// or the summary, hrid, parent field display
 export type ChoiceReference = ChoiceLocation &
   (
     | {
@@ -27,15 +36,6 @@ export type ChoiceReference = ChoiceLocation &
       }
     | {type: 'form-summary' | 'form-hrid' | 'parent-field-display'}
   );
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function elementProps(field: Field) {
-  const props = field['component-parameters'].ElementProps;
-  return isRecord(props) ? props : undefined;
-}
 
 export function buildChoiceReferenceGraph(uiSpec: UiSpec) {
   const graph = new Map<string, ChoiceReference[]>();
@@ -52,18 +52,11 @@ export function buildChoiceReferenceGraph(uiSpec: UiSpec) {
     location: ChoiceLocation,
     type: 'field-condition' | 'section-condition' | 'option-condition'
   ) => {
-    if (!isRecord(value)) return;
-    if (typeof value.field === 'string') {
-      add(value.field, {...location, type, node: value});
-    }
-    if (Array.isArray(value.conditions)) {
-      value.conditions.forEach((child, index) =>
-        scanCondition(
-          child,
-          {...location, path: `${location.path}.conditions[${index}]`},
-          type
-        )
-      );
+    for (const {fieldId, node, childIndices} of conditionReferences(value)) {
+      const suffix = childIndices
+        .map(index => `.conditions[${index}]`)
+        .join('');
+      add(fieldId, {...location, type, node, path: location.path + suffix});
     }
   };
 
@@ -98,20 +91,18 @@ export function buildChoiceReferenceGraph(uiSpec: UiSpec) {
       {...location, path: 'condition'},
       'field-condition'
     );
-    const options = elementProps(field)?.options;
-    if (Array.isArray(options)) {
-      options.forEach((option, index) => {
-        if (isRecord(option))
-          scanCondition(
-            option.condition,
-            {
-              ...location,
-              path: `component-parameters.ElementProps.options[${index}].condition`,
-            },
-            'option-condition'
-          );
-      });
-    }
+    fieldChoiceOptions(field).forEach((option, index) => {
+      if (isRecord(option)) {
+        scanCondition(
+          option.condition,
+          {
+            ...location,
+            path: `component-parameters.ElementProps.options[${index}].condition`,
+          },
+          'option-condition'
+        );
+      }
+    });
     if (
       field['component-name'] === 'ParentFieldDisplay' &&
       typeof params.parentFieldId === 'string'
@@ -122,9 +113,7 @@ export function buildChoiceReferenceGraph(uiSpec: UiSpec) {
         path: 'component-parameters.parentFieldId',
       });
     }
-    for (const {type, fieldIds} of fieldDependencies(field)) {
-      if (type !== 'computed-expression' && type !== 'templated-string')
-        continue;
+    for (const {type, fieldIds} of derivedFieldDependencies(field)) {
       const key = type === 'computed-expression' ? 'expression' : 'template';
       const source = params[key];
       if (typeof source !== 'string') continue;

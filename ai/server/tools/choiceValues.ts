@@ -8,11 +8,14 @@ import {idSchema, sectionLocationSchema} from './_schema.ts';
 import {getSection} from './_shared.ts';
 import {
   buildChoiceReferenceGraph,
-  elementProps,
-  isRecord,
   type ChoiceLocation,
   type ChoiceReference,
 } from './choiceReferences.ts';
+import {
+  elementProps,
+  isRecord,
+  literalChoiceOperators,
+} from './conditionReferences.ts';
 
 type Field = NotebookDefinition['uiSpec']['fields'][string];
 const optionPath = 'component-parameters.ElementProps.options';
@@ -92,19 +95,6 @@ export function changesExistingOptionValues(
     currentValues.some((value, index) => value !== retained[index])
   );
 }
-
-const exactOperators = new Set([
-  'equal',
-  'not-equal',
-  'is-one-of',
-  'is-not-one-of',
-  'contains',
-  'does-not-contain',
-  'contains-one-of',
-  'does-not-contain-any-of',
-  'contains-all-of',
-  'does-not-contain-all-of',
-]);
 
 // A comparison with a literal string can be rewritten without touching other literals.
 // Optional literal ternary branches cover common computed label/ID expressions.
@@ -215,7 +205,7 @@ export function planOptionValueUpdate(
       const {operator, value} = ref.node;
       if (
         typeof operator !== 'string' ||
-        !exactOperators.has(operator) ||
+        !literalChoiceOperators.has(operator) ||
         Array.isArray(ref.node.conditions)
       ) {
         block(
