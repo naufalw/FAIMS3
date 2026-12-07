@@ -19,7 +19,22 @@ type FieldReference =
       optionIndex: number;
       optionValue: string;
     }
+  | {type: 'parent-field-display'; sectionId: string; fieldId: string}
   | {type: 'form-summary' | 'form-hrid'};
+
+function refersToField(reference: string, targetId: string): boolean {
+  if (reference === targetId) return true;
+  switch (dataModel.resolveRefType(reference)) {
+    case 'PARENT_FIELD':
+      return dataModel.decodeParentRef(reference) === targetId;
+    case 'RELATED_FIELD': {
+      const related = dataModel.splitRelatedReference(reference);
+      return related?.fieldId === targetId || related?.relFieldId === targetId;
+    }
+    default:
+      return false;
+  }
+}
 
 export function findFieldReferences(
   uiSpec: NotebookDefinition['uiSpec'],
@@ -33,18 +48,36 @@ export function findFieldReferences(
   if (form.hridField === targetId) references.push({type: 'form-hrid'});
 
   for (const sectionId of new Set(form.views)) {
+    if (!Object.hasOwn(uiSpec.views, sectionId)) continue;
     const section = uiSpec.views[sectionId];
-    if (!section) continue;
-    if (conditionFieldIds(section.condition).has(targetId)) {
+    if (
+      [...conditionFieldIds(section.condition)].some(id =>
+        refersToField(id, targetId)
+      )
+    ) {
       references.push({type: 'section-condition', sectionId});
     }
 
     for (const fieldId of new Set(section.fields)) {
       if (!Object.hasOwn(uiSpec.fields, fieldId)) continue;
-      for (const {fieldIds, ...reference} of fieldDependencies(
-        uiSpec.fields[fieldId]
-      )) {
-        if (fieldIds.includes(targetId)) {
+      const field = uiSpec.fields[fieldId];
+      if (
+        field['component-name'] === 'ParentFieldDisplay' &&
+        field['component-parameters'].parentFieldId === targetId
+      ) {
+        references.push({type: 'parent-field-display', sectionId, fieldId});
+      }
+      for (const {fieldIds, ...reference} of fieldDependencies(field)) {
+        if (
+          fieldIds.some(id =>
+            refersToField(
+              reference.type === 'templated-string'
+                ? id.replace(/^[#^/]\s*/, '')
+                : id,
+              targetId
+            )
+          )
+        ) {
           references.push({...reference, sectionId, fieldId});
         }
       }

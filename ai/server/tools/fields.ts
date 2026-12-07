@@ -16,6 +16,7 @@ import {
 } from '../utils/_shared.ts';
 import {changesExistingOptionValues} from '../utils/choiceValues.ts';
 import {findFieldReferences} from '../utils/fieldReferences.ts';
+import {validateFieldIssues} from '../utils/surveyValidation.ts';
 import {rejectVisibilityCycle} from '../utils/visibilityCycles.ts';
 
 const {FieldDefinitionSchema, BaseFieldParametersSchema} = dataModel;
@@ -190,6 +191,26 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
   );
 
   server.registerTool(
+    'validate_field_schema',
+    {
+      description:
+        'Validate an existing field in the current draft after creating or updating it. Returns survey validation issues for its configuration, references, visibility, and computed expression.',
+      inputSchema: {fieldId: idSchema.describe('Existing field ID')},
+      annotations: {readOnlyHint: true, openWorldHint: false},
+    },
+    ({fieldId}) => {
+      const {notebook, revision} = draft.read();
+      const issues = validateFieldIssues(notebook, fieldId);
+      return toolResult({
+        fieldId,
+        revision,
+        valid: !issues.some(issue => issue.severity === 'error'),
+        issues,
+      });
+    }
+  );
+
+  server.registerTool(
     'get_field_references',
     {
       description:
@@ -217,7 +238,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'delete_field',
     {
       description:
-        'Delete a field from its section and the survey. Rejects fields shared with another section.',
+        'Delete a field from its section and the survey. Rejects fields used by another section or referenced by another field, section, or form setting.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...fieldLocation,
@@ -238,6 +259,28 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
             throw new SurveyEditError(
               'invalid_edit',
               `Field "${fieldId}" is also used in section "${otherSection[0]}".`
+            );
+          }
+          const references = Object.keys(uiSpec.viewsets).flatMap(ownerFormId =>
+            findFieldReferences(uiSpec, ownerFormId, fieldId)
+              .filter(
+                reference =>
+                  !('fieldId' in reference) || reference.fieldId !== fieldId
+              )
+              .map(reference => {
+                const owner =
+                  'fieldId' in reference
+                    ? `field "${reference.fieldId}"`
+                    : 'sectionId' in reference
+                      ? `section "${reference.sectionId}"`
+                      : `form "${ownerFormId}"`;
+                return `${owner} (${reference.type})`;
+              })
+          );
+          if (references.length) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              `Field "${fieldId}" is still referenced by ${[...new Set(references)].join(', ')}.`
             );
           }
           section.fields = section.fields.filter(id => id !== fieldId);
