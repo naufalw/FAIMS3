@@ -39,9 +39,9 @@ export function edit(
 ) {
   try {
     return toolResult(
-      responseMode === 'summary'
-        ? draft.edit(expectedRevision, apply, 'summary')
-        : draft.edit(expectedRevision, apply)
+      responseMode === 'notebook'
+        ? draft.edit(expectedRevision, apply)
+        : draft.edit(expectedRevision, apply, 'summary')
     );
   } catch (error) {
     return surveyToolError(error, draft.getRevision());

@@ -35,4 +35,6 @@ export const conditionSchema =
 export const responseModeSchema = z
   .enum(['notebook', 'summary'])
   .optional()
-  .describe('Response format. Defaults to the full notebook.');
+  .describe(
+    'Defaults to a summary with the new revision and affected IDs. Use notebook to return the full updated notebook.'
+  );

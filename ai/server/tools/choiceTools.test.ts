@@ -341,11 +341,12 @@ test('rejects collisions, opaque comparisons, reject-policy references, and gene
         ...location,
         fieldId: 'a',
         expectedRevision: 0,
-        responseMode: 'summary',
         parameters: {label: 'Updated label'},
       },
     });
+    assert.equal(summary.structuredContent?.revision, 1);
     assert.deepEqual(summary.structuredContent?.changedFieldIds, ['a']);
+    assert.deepEqual(summary.structuredContent?.counts, {fieldsUpdated: 1});
     assert.equal(Object.hasOwn(summary.structuredContent!, 'notebook'), false);
     const full = await call({
       name: 'update_field',
@@ -353,10 +354,11 @@ test('rejects collisions, opaque comparisons, reject-policy references, and gene
         ...location,
         fieldId: 'a',
         expectedRevision: 1,
+        responseMode: 'notebook',
         parameters: {label: 'Full response'},
       },
     });
-    assert.ok(full.structuredContent?.notebook);
+    assert.deepEqual(full.structuredContent, draft.read());
   });
 });
 
