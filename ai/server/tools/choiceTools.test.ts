@@ -95,7 +95,8 @@ async function withTools(
   initial: NotebookDefinition,
   run: (
     call: TestCall,
-    draft: ReturnType<typeof createSurveyDraft>
+    draft: ReturnType<typeof createSurveyDraft>,
+    client: Client
   ) => Promise<void>
 ) {
   const draft = createSurveyDraft(initial);
@@ -108,15 +109,19 @@ async function withTools(
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   try {
-    await run(async request => {
-      const result = await client.callTool(request);
-      return {
-        ...result,
-        structuredContent: result.structuredContent as
-          | Record<string, unknown>
-          | undefined,
-      };
-    }, draft);
+    await run(
+      async request => {
+        const result = await client.callTool(request);
+        return {
+          ...result,
+          structuredContent: result.structuredContent as
+            | Record<string, unknown>
+            | undefined,
+        };
+      },
+      draft,
+      client
+    );
   } finally {
     await client.close();
     await server.close();
@@ -131,7 +136,7 @@ function bulk(
   overrides: Record<string, unknown> = {}
 ) {
   return call({
-    name: 'bulk_update_option_values',
+    name: 'migration_bulk_update_option_values',
     arguments: {
       mode: 'preview',
       referencePolicy: 'propagate',
@@ -324,7 +329,7 @@ test('rejects collisions, opaque comparisons, reject-policy references, and gene
     });
     assert.match(
       String(bypass.structuredContent?.message),
-      /bulk_update_option_values/
+      /update_choice_option_value/
     );
     assert.deepEqual(draft.read(), before);
 
@@ -464,4 +469,71 @@ test('migrates 173 choices and 125 visibility rules in one read, preview and app
       );
     }
   );
+});
+
+test('ordinary field edits and single-field option renames use separate tools', async () => {
+  const initial = notebook({
+    a: field('a', 'RadioGroup', {
+      ElementProps: {options: structuredClone(optionList)},
+    }),
+    b: field('b', 'RadioGroup', {
+      ElementProps: {options: structuredClone(optionList)},
+    }),
+    dependent: field('dependent', 'TextField', {}, {condition: condition('a')}),
+  });
+  await withTools(initial, async (call, draft, client) => {
+    const {tools} = await client.listTools();
+    const names = tools.map(tool => tool.name);
+    for (const name of [
+      'update_field',
+      'update_field_condition',
+      'update_choice_option_value',
+      'list_choice_fields',
+      'migration_bulk_update_option_values',
+    ]) {
+      assert.ok(names.includes(name), name);
+    }
+    assert.equal(names.includes('bulk_update_option_values'), false);
+    const fieldLocation = {...location, fieldId: 'a'};
+    const update = await call({
+      name: 'update_field',
+      arguments: {
+        ...fieldLocation,
+        expectedRevision: 0,
+        parameters: {label: 'Renamed question'},
+        responseMode: 'summary',
+      },
+    });
+    assert.equal(update.structuredContent?.revision, 1);
+    assert.deepEqual(
+      draft.read().notebook.uiSpec.fields.dependent.condition,
+      condition('a')
+    );
+
+    const rename = {
+      ...fieldLocation,
+      expectedRevision: 1,
+      valueChanges: [{from: 'Yes', to: 'yes'}],
+    };
+    const preview = await call({
+      name: 'update_choice_option_value',
+      arguments: {...rename, mode: 'preview'},
+    });
+    assert.equal(preview.structuredContent?.canApply, true);
+    assert.equal(draft.getRevision(), 1);
+    const applied = await call({
+      name: 'update_choice_option_value',
+      arguments: {...rename, planDigest: preview.structuredContent?.planDigest},
+    });
+    assert.equal(applied.isError, undefined, JSON.stringify(applied));
+    assert.equal(applied.structuredContent?.revision, 2);
+    assert.equal(Object.hasOwn(applied.structuredContent!, 'notebook'), false);
+    const fields = draft.read().notebook.uiSpec.fields;
+    assert.equal(fields.a['component-parameters'].label, 'Renamed question');
+    assert.deepEqual(fields.b, initial.uiSpec.fields.b);
+    assert.deepEqual(
+      fields.dependent.condition,
+      condition('a', 'equal', 'yes')
+    );
+  });
 });

@@ -94,7 +94,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'update_field',
     {
       description:
-        'Update a field’s component parameters, such as label, required, or helperText. Unspecified parameters are kept.',
+        'Update a field’s component parameters, such as label, required, or helperText. Unspecified parameters are kept. Use update_choice_option_value to change a stored choice value.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...fieldLocation,
@@ -122,7 +122,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
           if (changesExistingOptionValues(field, parameters)) {
             throw new SurveyEditError(
               'invalid_edit',
-              'Changes to existing option values require bulk_update_option_values so references can be checked and updated.'
+              'Use update_choice_option_value to change stored values in one field, or migration_bulk_update_option_values for a coordinated migration. These tools check and update references.'
             );
           }
           const current = field['component-parameters'];
