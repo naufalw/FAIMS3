@@ -488,13 +488,13 @@ test('ordinary field edits and single-field option renames use separate tools', 
     const names = tools.map(tool => tool.name);
     for (const name of [
       'update_field',
-      'update_field_condition',
       'update_choice_option_value',
       'list_choice_fields',
       'migration_bulk_update_option_values',
     ]) {
       assert.ok(names.includes(name), name);
     }
+    assert.equal(names.includes('update_field_condition'), false);
     assert.equal(names.includes('bulk_update_option_values'), false);
     const fieldLocation = {...location, fieldId: 'a'};
     const update = await call({

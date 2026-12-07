@@ -295,14 +295,17 @@ test('condition edits and survey validation agree on qualified references', asyn
   };
   const location = {formId: 'survey', sectionId: 'main'};
   try {
+    const {tools} = await client.listTools();
+    assert.ok(!tools.some(tool => tool.name === 'update_section_condition'));
     assert.ok(
       !(
         await client.callTool({
-          name: 'update_field_condition',
+          name: 'update_field',
           arguments: {
             ...location,
             fieldId: 'notes',
             expectedRevision: 0,
+            parameters: {label: 'Survey notes'},
             condition,
           },
         })
@@ -312,15 +315,25 @@ test('condition edits and survey validation agree on qualified references', asyn
     assert.ok(
       !(
         await client.callTool({
-          name: 'update_section_condition',
+          name: 'update_section',
           arguments: {
             ...location,
             expectedRevision: 1,
+            label: 'Survey details',
             condition: rule('_METADATA.region'),
           },
         })
       ).isError
     );
+
+    const updated = draft.read().notebook.uiSpec;
+    assert.equal(
+      updated.fields.notes['component-parameters'].label,
+      'Survey notes'
+    );
+    assert.deepEqual(updated.fields.notes.condition, condition);
+    assert.equal(updated.views.main.label, 'Survey details');
+    assert.deepEqual(updated.views.main.condition, rule('_METADATA.region'));
 
     const valid = await client.callTool({name: 'validate_survey_schema'});
     assert.deepEqual(valid.structuredContent, {
@@ -330,8 +343,8 @@ test('condition edits and survey validation agree on qualified references', asyn
     });
 
     for (const [tool, target] of [
-      ['update_field_condition', {fieldId: 'notes'}],
-      ['update_section_condition', {}],
+      ['update_field', {fieldId: 'notes', parameters: {label: 'Rejected'}}],
+      ['update_section', {label: 'Rejected'}],
     ] as const) {
       const result = await client.callTool({
         name: tool,
@@ -346,7 +359,7 @@ test('condition edits and survey validation agree on qualified references', asyn
       const payload = result.structuredContent as {
         issues: {code: string; cycle: unknown; conditionPaths: unknown}[];
       };
-      const onField = tool === 'update_field_condition';
+      const onField = tool === 'update_field';
       assert.deepEqual(
         payload.issues[0].cycle,
         onField
@@ -372,8 +385,10 @@ test('condition edits and survey validation agree on qualified references', asyn
       assert.equal(draft.getRevision(), 2);
     }
 
+    assert.deepEqual(draft.read().notebook.uiSpec, updated);
+
     const rejected = await client.callTool({
-      name: 'update_field_condition',
+      name: 'update_field',
       arguments: {
         ...location,
         fieldId: 'notes',
@@ -403,6 +418,33 @@ test('condition edits and survey validation agree on qualified references', asyn
         ['uiSpec', 'fields', 'notes', 'condition', 'conditions', 2],
       ]
     );
+
+    for (const [tool, target] of [
+      ['update_field', {fieldId: 'notes'}],
+      ['update_section', {}],
+    ] as const) {
+      const expectedRevision = draft.getRevision();
+      const empty = await client.callTool({
+        name: tool,
+        arguments: {...location, ...target, expectedRevision},
+      });
+      assert.equal(empty.isError, true);
+      assert.equal(draft.getRevision(), expectedRevision);
+
+      const cleared = await client.callTool({
+        name: tool,
+        arguments: {...location, ...target, expectedRevision, condition: null},
+      });
+      assert.ok(!cleared.isError);
+    }
+    const cleared = draft.read().notebook.uiSpec;
+    assert.deepEqual(cleared.fields.notes, {
+      ...updated.fields.notes,
+      condition: null,
+    });
+    const {condition: _condition, ...sectionWithoutCondition} =
+      updated.views.main;
+    assert.deepEqual(cleared.views.main, sectionWithoutCondition);
   } finally {
     await client.close();
     await server.close();

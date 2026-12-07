@@ -76,51 +76,41 @@ export function registerSectionTools(server: McpServer, draft: SurveyDraft) {
   server.registerTool(
     'update_section',
     {
-      description: 'Change the label of an existing section.',
-      inputSchema: {
-        responseMode: responseModeSchema,
-        ...sectionLocationSchema,
-        label: labelSchema,
-      },
-      annotations: {destructiveHint: false, openWorldHint: false},
-    },
-    ({formId, sectionId, label, expectedRevision, responseMode}) =>
-      edit(
-        draft,
-        expectedRevision,
-        ({uiSpec}) => {
-          getSection(uiSpec, formId, sectionId).label = label;
-        },
-        responseMode
-      )
-  );
-
-  server.registerTool(
-    'update_section_condition',
-    {
       description:
-        'Replace a section’s visibility condition or clear it with null. Supports same-form, parent-record, linked-record, and notebook metadata references.',
+        'Update a section’s label, visibility condition, or both. Omit a property to keep it, or pass null as condition to clear visibility rules. Conditions support same-form, parent-record, linked-record, and notebook metadata references.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...sectionLocationSchema,
-        condition: conditionSchema,
+        label: labelSchema.optional(),
+        condition: conditionSchema.optional(),
       },
       annotations: {destructiveHint: false, openWorldHint: false},
     },
-    ({formId, sectionId, expectedRevision, condition, responseMode}) =>
+    ({formId, sectionId, label, condition, expectedRevision, responseMode}) =>
       edit(
         draft,
         expectedRevision,
         notebook => {
           const {uiSpec} = notebook;
           const section = getSection(uiSpec, formId, sectionId);
-          validateFormCondition(notebook, formId, condition);
-          if (condition === null) {
-            delete section.condition;
-          } else {
-            section.condition = condition;
+          if (label === undefined && condition === undefined) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              'Provide a label or visibility condition to update the section.'
+            );
           }
-          rejectVisibilityCycle(uiSpec, {kind: 'section', id: sectionId});
+          if (label !== undefined) {
+            section.label = label;
+          }
+          if (condition !== undefined) {
+            validateFormCondition(notebook, formId, condition);
+            if (condition === null) {
+              delete section.condition;
+            } else {
+              section.condition = condition;
+            }
+            rejectVisibilityCycle(uiSpec, {kind: 'section', id: sectionId});
+          }
         },
         responseMode
       )

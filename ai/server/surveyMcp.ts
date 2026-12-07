@@ -18,7 +18,7 @@ function createSurveyMcp(draft: SurveyDraft) {
     {name: 'faims-survey-designer', version: '0.1.0'},
     {
       instructions:
-        'Use field, section, and form CRUD tools for ordinary survey edits. Use update_field_condition or update_section_condition for visibility. Use update_choice_option_value for stored option value changes on one field. For coordinated option migrations across multiple fields, call list_choice_fields as needed, then preview with migration_bulk_update_option_values before applying the same plan. Use validate_field_schema to check a field after an edit and validate_survey_schema to check the draft or preflight a notebook bundle.',
+        'Use field, section, and form CRUD tools for ordinary survey edits. Use update_field or update_section to change settings and visibility in one edit. Use update_choice_option_value for stored option value changes on one field. For coordinated option migrations across multiple fields, call list_choice_fields as needed, then preview with migration_bulk_update_option_values before applying the same plan. Use validate_field_schema to check a field after an edit and validate_survey_schema to check the draft or preflight a notebook bundle.',
     }
   );
 

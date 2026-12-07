@@ -97,7 +97,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'update_field',
     {
       description:
-        'Update a field’s component parameters, such as label, required, or helperText. Unspecified parameters are kept. Use update_choice_option_value to change a stored choice value.',
+        'Update a field’s component parameters, visibility condition, or both. Omit a property to keep it, or pass null as condition to clear visibility rules. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Conditions support same-form, parent-record, linked-record, and notebook metadata references. Use update_choice_option_value to change a stored choice value.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...fieldLocation,
@@ -105,7 +105,9 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         parameters: BaseFieldParametersSchema.omit({name: true})
           .partial()
           .loose()
+          .optional()
           .describe('Component parameter changes, excluding the storage ID'),
+        condition: conditionSchema.optional(),
       },
       annotations: {openWorldHint: false},
     },
@@ -114,54 +116,41 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
       sectionId,
       fieldId,
       parameters,
+      condition,
       expectedRevision,
       responseMode,
     }) =>
       edit(
         draft,
         expectedRevision,
-        ({uiSpec}) => {
-          const {field} = locateField(uiSpec, formId, sectionId, fieldId);
-          if (changesExistingOptionValues(field, parameters)) {
-            throw new SurveyEditError(
-              'invalid_edit',
-              'Use update_choice_option_value to change stored values in one field, or migration_bulk_update_option_values for a coordinated migration. These tools check and update references.'
-            );
-          }
-          const current = field['component-parameters'];
-          field['component-parameters'] = {
-            ...current,
-            ...parameters,
-            name: current.name,
-          };
-        },
-        responseMode
-      )
-  );
-
-  server.registerTool(
-    'update_field_condition',
-    {
-      description:
-        'Replace a field’s visibility condition or clear it with null. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Supports same-form, parent-record, linked-record, and notebook metadata references.',
-      inputSchema: {
-        responseMode: responseModeSchema,
-        ...fieldLocation,
-        expectedRevision: revisionSchema,
-        condition: conditionSchema,
-      },
-      annotations: {destructiveHint: false, openWorldHint: false},
-    },
-    ({formId, sectionId, fieldId, expectedRevision, condition, responseMode}) =>
-      edit(
-        draft,
-        expectedRevision,
         notebook => {
           const {uiSpec} = notebook;
           const {field} = locateField(uiSpec, formId, sectionId, fieldId);
-          validateFormCondition(notebook, formId, condition);
-          field.condition = condition;
-          rejectVisibilityCycle(uiSpec, {kind: 'field', id: fieldId});
+          if (parameters === undefined && condition === undefined) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              'Provide component parameters or a visibility condition to update the field.'
+            );
+          }
+          if (parameters !== undefined) {
+            if (changesExistingOptionValues(field, parameters)) {
+              throw new SurveyEditError(
+                'invalid_edit',
+                'Use update_choice_option_value to change stored values in one field, or migration_bulk_update_option_values for a coordinated migration. These tools check and update references.'
+              );
+            }
+            const current = field['component-parameters'];
+            field['component-parameters'] = {
+              ...current,
+              ...parameters,
+              name: current.name,
+            };
+          }
+          if (condition !== undefined) {
+            validateFormCondition(notebook, formId, condition);
+            field.condition = condition;
+            rejectVisibilityCycle(uiSpec, {kind: 'field', id: fieldId});
+          }
         },
         responseMode
       )
