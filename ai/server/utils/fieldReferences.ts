@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
-import {
-  conditionReferences,
-  fieldChoiceOptions,
-} from './conditionReferences.ts';
+import {conditionFieldIds, fieldChoiceOptions} from './conditionReferences.ts';
 
 const {CompiledChoiceOptionSchema, extractExpressionReferences} = dataModel;
 
@@ -86,12 +83,6 @@ export function fieldDependencies(
     }
   }
   return [...dependencies, ...derivedFieldDependencies(field)];
-}
-
-function conditionFieldIds(condition: unknown): Set<string> {
-  return new Set(
-    Array.from(conditionReferences(condition), ref => ref.fieldId)
-  );
 }
 
 export function* parsedChoiceOptions(

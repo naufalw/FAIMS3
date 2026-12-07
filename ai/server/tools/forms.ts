@@ -3,8 +3,12 @@
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
-import {formLocationSchema, idSchema, responseModeSchema} from './_schema.ts';
-import {edit, getForm, surveyToolError, toolResult} from './_shared.ts';
+import {
+  formLocationSchema,
+  idSchema,
+  responseModeSchema,
+} from '../utils/_schema.ts';
+import {edit, getForm, surveyToolError, toolResult} from '../utils/_shared.ts';
 
 const label = z.string().trim().min(1);
 

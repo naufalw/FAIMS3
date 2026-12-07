@@ -6,16 +6,17 @@ import {
   idSchema,
   sectionLocationSchema,
   responseModeSchema,
-} from './_schema.ts';
+} from '../utils/_schema.ts';
 import {
   edit,
   getSection,
   surveyToolError,
   toolResult,
   validateFormCondition,
-} from './_shared.ts';
-import {changesExistingOptionValues} from './choiceValues.ts';
-import {findFieldReferences} from './fieldReferences.ts';
+} from '../utils/_shared.ts';
+import {changesExistingOptionValues} from '../utils/choiceValues.ts';
+import {findFieldReferences} from '../utils/fieldReferences.ts';
+import {rejectVisibilityCycle} from '../utils/visibilityCycles.ts';
 
 const {FieldDefinitionSchema, BaseFieldParametersSchema} = dataModel;
 
@@ -85,6 +86,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
             },
           };
           section.fields.push(fieldId);
+          rejectVisibilityCycle(uiSpec, {kind: 'field', id: fieldId});
         },
         responseMode
       )
@@ -158,6 +160,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
           const {field} = locateField(uiSpec, formId, sectionId, fieldId);
           validateFormCondition(notebook, formId, condition);
           field.condition = condition;
+          rejectVisibilityCycle(uiSpec, {kind: 'field', id: fieldId});
         },
         responseMode
       )

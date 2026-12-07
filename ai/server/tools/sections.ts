@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
@@ -9,7 +8,7 @@ import {
   idSchema,
   sectionLocationSchema,
   responseModeSchema,
-} from './_schema.ts';
+} from '../utils/_schema.ts';
 import {
   edit,
   getForm,
@@ -17,7 +16,8 @@ import {
   surveyToolError,
   toolResult,
   validateFormCondition,
-} from './_shared.ts';
+} from '../utils/_shared.ts';
+import {rejectVisibilityCycle} from '../utils/visibilityCycles.ts';
 
 const {expectedRevision, ...sectionLocation} = sectionLocationSchema;
 const labelSchema = z.string().trim().min(1);
@@ -120,6 +120,7 @@ export function registerSectionTools(server: McpServer, draft: SurveyDraft) {
           } else {
             section.condition = condition;
           }
+          rejectVisibilityCycle(uiSpec, {kind: 'section', id: sectionId});
         },
         responseMode
       )

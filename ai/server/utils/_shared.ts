@@ -5,6 +5,7 @@ import {
   conditionReferences,
   conditionReferenceScope,
 } from './conditionReferences.ts';
+import {VisibilityCycleError} from './visibilityCycles.ts';
 
 export function getForm(spec: NotebookDefinition['uiSpec'], formId: string) {
   if (!Object.hasOwn(spec.viewsets, formId)) {
@@ -53,6 +54,7 @@ export function surveyToolError(error: unknown, revision: number) {
       code: error instanceof SurveyEditError ? error.code : 'invalid_edit',
       message: dataModel.notebookUiSpecificationValidationMessage(error),
       revision,
+      ...(error instanceof VisibilityCycleError && {issues: [error.issue]}),
     },
     true
   );

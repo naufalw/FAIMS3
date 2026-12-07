@@ -3,15 +3,15 @@
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {SurveyEditError, type SurveyDraft} from '../surveyDraft.ts';
-import {formLocationSchema, idSchema} from './_schema.ts';
-import {getForm, surveyToolError, toolResult} from './_shared.ts';
-import {buildChoiceReferenceGraph} from './choiceReferences.ts';
-import {isRecord} from './conditionReferences.ts';
+import {formLocationSchema, idSchema} from '../utils/_schema.ts';
+import {getForm, surveyToolError, toolResult} from '../utils/_shared.ts';
+import {buildChoiceReferenceGraph} from '../utils/choiceReferences.ts';
+import {isRecord} from '../utils/conditionReferences.ts';
 import {
   choiceFieldChangeSchema,
   planOptionValueUpdate,
   readChoiceConfig,
-} from './choiceValues.ts';
+} from '../utils/choiceValues.ts';
 
 const optionUpdateSchema = {
   expectedRevision: formLocationSchema.expectedRevision,

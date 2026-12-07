@@ -52,6 +52,12 @@ export function* conditionReferences(
   }
 }
 
+export function conditionFieldIds(condition: unknown): Set<string> {
+  return new Set(
+    Array.from(conditionReferences(condition), ref => ref.fieldId)
+  );
+}
+
 export function conditionReferenceScope(
   {uiSpec, metadata}: NotebookDefinition,
   formId: string

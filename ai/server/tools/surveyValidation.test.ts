@@ -134,7 +134,8 @@ test('validates drafts and proposals with structured results without editing', a
         {operator: 'regex', field: 'status', value: '^op'},
       ],
     };
-    views.main.fields.push('status');
+    views.statusDetails = {fields: ['status']};
+    staleChoices.uiSpec.viewsets.survey.views.push('statusDetails');
     views.main.condition = {
       operator: 'equal',
       field: 'status',
@@ -164,6 +165,70 @@ test('validates drafts and proposals with structured results without editing', a
         },
       ]
     );
+
+    const circular = dataModel.normalizeNotebookUiSpecification(notebook());
+    const cycleFields = circular.uiSpec.fields;
+    for (const [id, dependency] of [
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'a'],
+    ]) {
+      cycleFields[id] = {
+        ...cycleFields.notes,
+        exportName: id,
+        'component-parameters': {name: id, label: id},
+        condition: {operator: 'equal', field: dependency, value: 'yes'},
+      };
+      circular.uiSpec.views.main.fields.push(id);
+    }
+    cycleFields.a.condition = {
+      operator: 'and',
+      conditions: [
+        {
+          operator: 'or',
+          conditions: [
+            {operator: 'equal', field: 'notes', value: 'yes'},
+            {operator: 'equal', field: 'b', value: 'yes'},
+          ],
+        },
+      ],
+    };
+    const invalidCycle = await validate({notebook: circular});
+    assert.equal(invalidCycle.valid, false);
+    assert.deepEqual(invalidCycle.issues, [
+      {
+        severity: 'error',
+        code: 'circular_visibility_dependency',
+        formId: 'survey',
+        path: [
+          'uiSpec',
+          'fields',
+          'a',
+          'condition',
+          'conditions',
+          0,
+          'conditions',
+          1,
+        ],
+        conditionPaths: [
+          [
+            'uiSpec',
+            'fields',
+            'a',
+            'condition',
+            'conditions',
+            0,
+            'conditions',
+            1,
+          ],
+          ['uiSpec', 'fields', 'b', 'condition'],
+          ['uiSpec', 'fields', 'c', 'condition'],
+        ],
+        cycle: ['a', 'b', 'c', 'a'].map(id => ({kind: 'field', id})),
+        message:
+          'Circular visibility dependency in form "survey": field "a" → field "b" → field "c" → field "a".',
+      },
+    ]);
 
     const invalid = await validate({notebook: {...notebook(), metadata: null}});
     assert.equal(invalid?.valid, false);
@@ -263,6 +328,49 @@ test('condition edits and survey validation agree on qualified references', asyn
       revision: 2,
       issues: [],
     });
+
+    for (const [tool, target] of [
+      ['update_field_condition', {fieldId: 'notes'}],
+      ['update_section_condition', {}],
+    ] as const) {
+      const result = await client.callTool({
+        name: tool,
+        arguments: {
+          ...location,
+          ...target,
+          expectedRevision: 2,
+          condition: rule('notes'),
+        },
+      });
+      assert.equal(result.isError, true);
+      const payload = result.structuredContent as {
+        issues: {code: string; cycle: unknown; conditionPaths: unknown}[];
+      };
+      const onField = tool === 'update_field_condition';
+      assert.deepEqual(
+        payload.issues[0].cycle,
+        onField
+          ? [
+              {kind: 'field', id: 'notes'},
+              {kind: 'field', id: 'notes'},
+            ]
+          : [
+              {kind: 'section', id: 'main'},
+              {kind: 'field', id: 'notes'},
+              {kind: 'section', id: 'main'},
+            ]
+      );
+      assert.equal(payload.issues[0].code, 'circular_visibility_dependency');
+      assert.deepEqual(payload.issues[0].conditionPaths, [
+        [
+          'uiSpec',
+          onField ? 'fields' : 'views',
+          onField ? 'notes' : 'main',
+          'condition',
+        ],
+      ]);
+      assert.equal(draft.getRevision(), 2);
+    }
 
     const rejected = await client.callTool({
       name: 'update_field_condition',

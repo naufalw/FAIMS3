@@ -5,15 +5,16 @@ import {getFieldInfo, FORCE_IGNORED_FIELDS} from '@faims3/forms';
 import {z} from 'zod';
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
 import type {SurveyDraft} from '../surveyDraft.ts';
-import {toolResult} from './_shared.ts';
-import {readChoiceConfig} from './choiceValues.ts';
-import {parsedChoiceOptions} from './fieldReferences.ts';
+import {toolResult} from '../utils/_shared.ts';
+import {readChoiceConfig} from '../utils/choiceValues.ts';
+import {parsedChoiceOptions} from '../utils/fieldReferences.ts';
 import {
   conditionReferences,
   conditionReferenceScope,
   isRecord,
   literalChoiceOperators,
-} from './conditionReferences.ts';
+} from '../utils/conditionReferences.ts';
+import {surveyVisibilityCycleIssues} from '../utils/visibilityCycles.ts';
 
 export function registerSurveyValidationTool(
   server: McpServer,
@@ -47,7 +48,10 @@ export function registerSurveyValidationTool(
           issues: notebookIssues(notebook, error),
         });
       }
-      const issues = validateUiSpec(definition);
+      const issues = [
+        ...surveyVisibilityCycleIssues(definition.uiSpec),
+        ...validateUiSpec(definition),
+      ];
       return toolResult({
         valid: !issues.some(issue => issue.severity === 'error'),
         ...(snapshot && {revision: snapshot.revision}),

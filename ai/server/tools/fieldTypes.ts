@@ -3,7 +3,7 @@
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {FieldSpecList} from '@faims3/forms';
-import {toolResult} from './_shared.ts';
+import {toolResult} from '../utils/_shared.ts';
 
 const fieldTypes = new Map(
   FieldSpecList.map(({namespace, name, returns, fieldPropsSchema}) => {
