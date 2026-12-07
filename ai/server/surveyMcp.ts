@@ -12,6 +12,7 @@ import {registerSectionTools} from './tools/sections.ts';
 import {registerSurveyTools} from './tools/survey.ts';
 import {registerSurveyValidationTool} from './tools/surveyValidation.ts';
 
+/** Register the survey tools against the shared draft for one MCP connection. */
 function createSurveyMcp(draft: SurveyDraft) {
   const server = new McpServer(
     {name: 'faims-survey-designer', version: '0.1.0'},
@@ -31,6 +32,11 @@ function createSurveyMcp(draft: SurveyDraft) {
   return server;
 }
 
+/**
+ * Create a stateless HTTP handler for the survey MCP server.
+ * Each request gets its own server and transport while sharing the draft;
+ * localhost host and origin checks protect the endpoint from DNS rebinding.
+ */
 export function serveSurveyMcp(draft: SurveyDraft): RequestHandler {
   return (request, response, next) => {
     const server = createSurveyMcp(draft);

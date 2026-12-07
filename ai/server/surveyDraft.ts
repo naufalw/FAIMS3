@@ -3,6 +3,7 @@
 import type {NotebookDefinition} from '@faims3/data-model';
 import {dataModel} from './dataModel.ts';
 
+/** An edit rejected because its revision is stale or its contents are invalid. */
 export class SurveyEditError extends Error {
   readonly code: 'revision_conflict' | 'invalid_edit';
 
@@ -12,6 +13,12 @@ export class SurveyEditError extends Error {
   }
 }
 
+/**
+ * Create an in-memory, normalized survey draft with optimistic concurrency.
+ * Reads return copies; edits apply to a copy and commit only after normalization
+ * succeeds. Each successful edit increments the revision.
+ * @param initialNotebook Notebook data to normalize into the initial draft.
+ */
 export function createSurveyDraft(initialNotebook: unknown) {
   let notebook = dataModel.normalizeNotebookUiSpecification(initialNotebook);
   let revision = 0;
@@ -20,6 +27,7 @@ export function createSurveyDraft(initialNotebook: unknown) {
     return {revision, notebook: structuredClone(notebook)};
   }
 
+  /** Apply an edit against the expected revision and return the updated draft. */
   function edit(
     expectedRevision: number,
     apply: (notebook: NotebookDefinition) => void

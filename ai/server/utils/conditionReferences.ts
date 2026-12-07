@@ -36,7 +36,11 @@ export const literalChoiceOperators = new Set([
   'does-not-contain-all-of',
 ]);
 
-/** Walk the original nodes so a migration can edit the reference in place. */
+/**
+ * Walk condition rules and nested conditions, yielding string field references.
+ * Nodes are the original objects, so callers can update them in place; child
+ * indices identify the path through nested conditions arrays.
+ */
 export function* conditionReferences(
   node: unknown,
   childIndices: number[] = []
@@ -58,6 +62,11 @@ export function conditionFieldIds(condition: unknown): Set<string> {
   );
 }
 
+/**
+ * Build a predicate for references available to conditions in a form.
+ * Local fields must exist and belong to the form; parent, related and custom
+ * metadata references are checked against their respective available types.
+ */
 export function conditionReferenceScope(
   {uiSpec, metadata}: NotebookDefinition,
   formId: string

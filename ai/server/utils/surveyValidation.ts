@@ -19,6 +19,7 @@ type Issue = {
   message: string;
 };
 
+/** Validate survey structure, field references, conditions and visibility cycles. */
 export function validateSurveyIssues(
   notebook: NotebookDefinition
 ): (Issue | ReturnType<typeof surveyVisibilityCycleIssues>[number])[] {
@@ -28,6 +29,10 @@ export function validateSurveyIssues(
   ];
 }
 
+/**
+ * Validate a field in its survey context, including cycles involving the field.
+ * Issues are restricted to the field's paths and cycles containing it.
+ */
 export function validateFieldIssues(
   notebook: NotebookDefinition,
   fieldId: string
@@ -104,6 +109,7 @@ function validateUiSpec(notebook: NotebookDefinition): Issue[] {
     }
   }
 
+  /** Compile a condition and collect references with paths to their rule nodes. */
   function checkCondition(
     condition: NotebookDefinition['uiSpec']['fields'][string]['condition'],
     path: Issue['path']
@@ -224,6 +230,7 @@ function validateUiSpec(notebook: NotebookDefinition): Issue[] {
       checkLocalReference(form.hridField, ['viewsets', formId, 'hridField']);
     }
 
+    // A field can exist in the survey but still be unavailable in this form.
     const canReference = conditionReferenceScope(notebook, formId);
     const checkConditionReferences = (references: LocatedReference[] = []) => {
       for (const {fieldId, path} of references) {

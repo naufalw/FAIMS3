@@ -9,6 +9,7 @@ import {dataModel, type NotebookDefinition} from '../dataModel.ts';
 import {createSurveyDraft} from '../surveyDraft.ts';
 import {registerChoiceTools} from './choiceTools.ts';
 import {registerFieldTools} from './fields.ts';
+import {registerSurveyValidationTool} from './surveyValidation.ts';
 
 const location = {formId: 'survey', sectionId: 'main'};
 const condition = (
@@ -103,6 +104,7 @@ async function withTools(
   const server = new McpServer({name: 'test', version: '1'});
   registerChoiceTools(server, draft);
   registerFieldTools(server, draft);
+  registerSurveyValidationTool(server, draft);
   const client = new Client({name: 'test', version: '1'});
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
@@ -535,5 +537,138 @@ test('ordinary field edits and single-field option renames use separate tools', 
       fields.dependent.condition,
       condition('a', 'equal', 'yes')
     );
+  });
+});
+
+test('validates the selected field after creation and update without changing the draft', async () => {
+  await withTools(notebook({}), async (call, draft) => {
+    const fieldId = 'status';
+    const created = await call({
+      name: 'create_field',
+      arguments: {
+        ...location,
+        fieldId,
+        expectedRevision: 0,
+        field: field(fieldId, 'MultiSelect', {ElementProps: {options: false}}),
+      },
+    });
+    assert.ok(!created.isError, JSON.stringify(created));
+    const validate = () =>
+      call({name: 'validate_field_schema', arguments: {fieldId}});
+    const invalid = await validate();
+    assert.ok(!invalid.isError);
+    assert.equal(invalid.structuredContent?.valid, false);
+    assert.equal(invalid.structuredContent?.revision, 1);
+    assert.deepEqual(
+      (invalid.structuredContent?.issues as {path: unknown}[]).map(
+        issue => issue.path
+      ),
+      [
+        [
+          'uiSpec',
+          'fields',
+          fieldId,
+          'component-parameters',
+          'ElementProps',
+          'options',
+        ],
+      ]
+    );
+
+    const updated = await call({
+      name: 'update_field',
+      arguments: {
+        ...location,
+        fieldId,
+        expectedRevision: 1,
+        parameters: {ElementProps: {options: optionList}},
+      },
+    });
+    assert.ok(!updated.isError, JSON.stringify(updated));
+    const beforeValidation = draft.read();
+    assert.deepEqual((await validate()).structuredContent, {
+      fieldId,
+      revision: 2,
+      valid: true,
+      issues: [],
+    });
+    assert.deepEqual(draft.read(), beforeValidation);
+
+    draft.edit(2, ({uiSpec}) => {
+      uiSpec.fields[fieldId].condition = condition('missing');
+      uiSpec.visible_types.push('unrelated-form');
+    });
+
+    const fieldResult = await validate();
+    const surveyResult = await call({name: 'validate_survey_schema'});
+    const fieldIssues = fieldResult.structuredContent?.issues as {
+      code: string;
+      path: (string | number)[];
+    }[];
+    const surveyIssues = surveyResult.structuredContent
+      ?.issues as typeof fieldIssues;
+    assert.equal(fieldResult.structuredContent?.revision, 3);
+    assert.equal(fieldResult.structuredContent?.valid, false);
+    assert.deepEqual(
+      fieldIssues.map(issue => issue.code),
+      ['missing_field_reference']
+    );
+    assert.ok(
+      surveyIssues.some(issue => issue.code === 'missing_form_reference')
+    );
+    assert.deepEqual(
+      fieldIssues,
+      surveyIssues.filter(issue => issue.path[2] === fieldId)
+    );
+  });
+});
+
+test('rejects deleting a field with references and allows deletion once they are cleared', async () => {
+  const initial = notebook({
+    status: choice('status'),
+    dependent: field(
+      'dependent',
+      'TextField',
+      {},
+      {condition: condition('status')}
+    ),
+  });
+  initial.uiSpec.viewsets.survey.summary_fields = ['status'];
+
+  await withTools(initial, async (call, draft) => {
+    const args = {...location, fieldId: 'status'};
+    const references = await call({
+      name: 'get_field_references',
+      arguments: args,
+    });
+    assert.deepEqual(references.structuredContent?.references, [
+      {type: 'form-summary'},
+      {type: 'field-condition', sectionId: 'main', fieldId: 'dependent'},
+    ]);
+
+    const rejected = await call({
+      name: 'delete_field',
+      arguments: {...args, expectedRevision: 0},
+    });
+    assert.equal(rejected.isError, true);
+    assert.match(
+      String(rejected.structuredContent?.message),
+      /form "survey" \(form-summary\).*field "dependent" \(field-condition\)/
+    );
+    assert.deepEqual(draft.read(), {revision: 0, notebook: initial});
+
+    draft.edit(0, ({uiSpec}) => {
+      delete uiSpec.fields.dependent.condition;
+      delete uiSpec.viewsets.survey.summary_fields;
+    });
+    const removed = await call({
+      name: 'delete_field',
+      arguments: {...args, expectedRevision: 1},
+    });
+    assert.ok(!removed.isError, JSON.stringify(removed));
+    const {notebook: result, revision} = draft.read();
+    assert.equal(revision, 2);
+    assert.equal(Object.hasOwn(result.uiSpec.fields, 'status'), false);
+    assert.deepEqual(result.uiSpec.views.main.fields, ['dependent']);
   });
 });

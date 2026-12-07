@@ -118,6 +118,7 @@ export function fieldDependencies(
   return [...dependencies, ...derivedFieldDependencies(field)];
 }
 
+/** Yield schema-valid choice options with their original indices for issue paths. */
 export function* parsedChoiceOptions(
   field: NotebookDefinition['uiSpec']['fields'][string]
 ) {
