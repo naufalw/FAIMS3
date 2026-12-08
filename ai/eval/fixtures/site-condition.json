@@ -1,0 +1,60 @@
+{
+  "uiSpec": {
+    "schemaVersion": "5.0",
+    "fields": {
+      "site-condition": {
+        "component-namespace": "faims-custom",
+        "component-name": "RadioGroup",
+        "type-returned": "faims-core::String",
+        "component-parameters": {
+          "name": "site-condition",
+          "label": "Site condition",
+          "ElementProps": {
+            "options": [
+              {"label": "Needs attention", "value": "NeedsAttention"},
+              {"label": "Stable", "value": "stable"}
+            ]
+          }
+        },
+        "initialValue": ""
+      },
+      "condition-notes": {
+        "component-namespace": "faims-custom",
+        "component-name": "FAIMSTextField",
+        "type-returned": "faims-core::String",
+        "component-parameters": {
+          "name": "condition-notes",
+          "label": "Condition notes"
+        },
+        "initialValue": "",
+        "condition": {
+          "operator": "equal",
+          "field": "site-condition",
+          "value": "NeedsAttention"
+        }
+      }
+    },
+    "views": {
+      "site-details": {
+        "label": "Site details",
+        "fields": ["site-condition", "condition-notes"]
+      }
+    },
+    "viewsets": {
+      "site-survey": {
+        "label": "Site survey",
+        "views": ["site-details"]
+      }
+    },
+    "visible_types": ["site-survey"],
+    "settings": {"showQrCodeButton": false}
+  },
+  "metadata": {
+    "information": {
+      "notebookVersion": "",
+      "purposeMarkdown": "",
+      "projectLeadLabel": "",
+      "leadInstitution": ""
+    }
+  }
+}
