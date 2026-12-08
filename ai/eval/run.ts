@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { cases, type EvalCase } from './cases.ts'
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
 import { createSurveyDraft } from "../server/surveyDraft.ts";
 import express from 'express';
 import { serveSurveyMcp } from "../server/surveyMcp.ts";
@@ -8,6 +8,7 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { events } from "./trace.ts";
 
 
@@ -15,13 +16,12 @@ const { values } = parseArgs({
   options: {
     model: { type: 'string', multiple: true, default:['gpt-6.1-terra'] },
     case: { type: 'string', multiple: true },
-    jobs: { type: 'string', default: '1' },
     help: {type: 'boolean'}
   }
 })
 
 if (values.help) {
-  console.log('Usage: pnpm --filter @faims3/ai eval --model MODEL --model MODEL2... [--case ID] [--jobs N]');
+  console.log('Usage: pnpm --filter @faims3/ai eval --model MODEL [--model MODEL ...] [--case ID]');
   console.log('Cases', cases.map(({id}) => id).join(', '));
 } else {
 
@@ -35,12 +35,18 @@ if (values.help) {
       return evalCase;
     }) : cases;
 
+  const resultsRoot = fileURLToPath(new URL("./results/", import.meta.url));
+  await mkdir(resultsRoot, { recursive: true });
+
+  const runDir = await mkdtemp(join(resultsRoot, 'run-'));
+
   for (const model of models) {
     for (const evalCase of selectedCases) {
+      const outputDir = await mkdtemp(join(runDir, `${evalCase.id}-`));
       const workdir = await mkdtemp(join(tmpdir(), 'faims-eval-'));
 
       try {
-        await runCase(evalCase, model, workdir);
+        await runCase(evalCase, model, workdir, outputDir);
       } catch (error) {
         console.error(`FAIL [${model}] ${evalCase.id}`, error);
         process.exitCode = 1;
@@ -52,7 +58,7 @@ if (values.help) {
 }
 
 
-async function runCase(evalCase: EvalCase, model: string, workdir: string) {
+async function runCase(evalCase: EvalCase, model: string, workdir: string, outputDir: string) {
   const fixture = await readFile(evalCase.fixture, 'utf-8');
   const draft = createSurveyDraft(JSON.parse(fixture));
   const before = draft.read();
@@ -76,6 +82,11 @@ async function runCase(evalCase: EvalCase, model: string, workdir: string) {
 
     const jsonl = await runCodex(model, mcpUrl, workdir, evalCase.prompt);
     const after = draft.read();
+    await Promise.all([
+      writeFile(join(outputDir, 'before.json'), JSON.stringify(before, null, 2)),
+      writeFile(join(outputDir, 'after.json'), JSON.stringify(after, null, 2)),
+      writeFile(join(outputDir, 'events.jsonl'), jsonl)
+    ])
     const { calls, reply } = events(jsonl, 'faims');
 
     evalCase.grade({ before, after, calls, reply });
