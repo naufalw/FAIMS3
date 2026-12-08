@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test server/tools/*.test.ts",
+    "eval": "node eval/run.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint -c ../.oxlintrc.json .",
     "dev:server": "node --watch server/index.ts"
