@@ -130,7 +130,7 @@ async function withTools(
   }
 }
 
-function bulk(
+function migrate(
   call: TestCall,
   fields: Array<
     typeof location & {fieldId: string; valueChanges: typeof valueChanges}
@@ -138,10 +138,9 @@ function bulk(
   overrides: Record<string, unknown> = {}
 ) {
   return call({
-    name: 'migration_bulk_update_option_values',
+    name: 'migrate_choice_option_values',
     arguments: {
       mode: 'preview',
-      referencePolicy: 'propagate',
       expectedRevision: 0,
       fields,
       ...overrides,
@@ -201,7 +200,7 @@ test('previews and atomically swaps values, nested rules, option conditions and 
     ];
     const before = draft.read();
     const preview = (
-      await bulk(call, requests, {
+      await migrate(call, requests, {
         includeChanges: true,
         cleanupDanglingValues: true,
       })
@@ -220,7 +219,7 @@ test('previews and atomically swaps values, nested rules, option conditions and 
       )
     );
 
-    const mismatch = await bulk(call, requests, {
+    const mismatch = await migrate(call, requests, {
       mode: 'apply',
       planDigest: '0'.repeat(64),
       cleanupDanglingValues: true,
@@ -228,7 +227,7 @@ test('previews and atomically swaps values, nested rules, option conditions and 
     assert.equal(mismatch.structuredContent?.code, 'plan_digest_mismatch');
     assert.deepEqual(draft.read(), before);
 
-    const applied = await bulk(call, requests, {
+    const applied = await migrate(call, requests, {
       mode: 'apply',
       planDigest: preview.planDigest,
       cleanupDanglingValues: true,
@@ -275,7 +274,13 @@ test('previews and atomically swaps values, nested rules, option conditions and 
       }
     );
     assert.equal(
-      (await bulk(call, requests, {mode: 'apply'})).structuredContent?.code,
+      (
+        await migrate(call, requests, {
+          mode: 'apply',
+          planDigest: preview.planDigest,
+          cleanupDanglingValues: true,
+        })
+      ).structuredContent?.code,
       'revision_conflict'
     );
     assert.equal(draft.getRevision(), 1);
@@ -295,7 +300,12 @@ test('rejects collisions, opaque comparisons, reject-policy references, and gene
   await withTools(initial, async (call, draft) => {
     const before = draft.read();
     const requests = [{...location, fieldId: 'a', valueChanges}];
-    const blocked = await bulk(call, requests, {mode: 'apply'});
+    const preview = await migrate(call, requests);
+    assert.equal(preview.structuredContent?.canApply, false);
+    const blocked = await migrate(call, requests, {
+      mode: 'apply',
+      planDigest: preview.structuredContent?.planDigest,
+    });
     assert.equal(blocked.structuredContent?.code, 'blocked_plan');
     assert.deepEqual(
       (blocked.structuredContent?.blockers as unknown[] | undefined)?.[0],
@@ -307,15 +317,12 @@ test('rejects collisions, opaque comparisons, reject-policy references, and gene
         message: 'Cannot safely rewrite the "regex" comparison against "a".',
       }
     );
-    const collision = await bulk(call, [
+    const collision = await migrate(call, [
       {...requests[0], valueChanges: [{from: 'Yes', to: 'None'}]},
     ]);
     assert.equal(collision.structuredContent?.canApply, false);
-    const reject = await bulk(call, requests, {
-      mode: 'apply',
-      referencePolicy: 'reject',
-    });
-    assert.equal(reject.structuredContent?.code, 'blocked_plan');
+    const reject = await migrate(call, requests, {referencePolicy: 'reject'});
+    assert.equal(reject.structuredContent?.canApply, false);
     const bypass = await call({
       name: 'update_field',
       arguments: {
@@ -331,7 +338,7 @@ test('rejects collisions, opaque comparisons, reject-policy references, and gene
     });
     assert.match(
       String(bypass.structuredContent?.message),
-      /update_choice_option_value/
+      /migrate_choice_option_values/
     );
     assert.deepEqual(draft.read(), before);
 
@@ -376,15 +383,23 @@ test('rewrites supported computed literal comparisons and rejects opaque express
   });
   const requests = [{...location, fieldId: 'a', valueChanges}];
   await withTools(initial, async (call, draft) => {
-    const blocked = await bulk(call, requests, {mode: 'apply'});
+    const preview = await migrate(call, requests);
+    assert.equal(preview.structuredContent?.canApply, false);
+    const blocked = await migrate(call, requests, {
+      mode: 'apply',
+      planDigest: preview.structuredContent?.planDigest,
+    });
     assert.equal(blocked.structuredContent?.code, 'blocked_plan');
     assert.equal(draft.getRevision(), 0);
   });
   initial.uiSpec.fields.unsafe['component-parameters'].expression =
     '"Vehicle " & {a}';
   await withTools(initial, async (call, draft) => {
-    const result = await bulk(call, requests, {
+    const preview = await migrate(call, requests);
+    assert.equal(preview.structuredContent?.canApply, true);
+    const result = await migrate(call, requests, {
       mode: 'apply',
+      planDigest: preview.structuredContent?.planDigest,
       includeChanges: true,
     });
     assert.equal(result.isError, undefined, JSON.stringify(result));
@@ -438,14 +453,14 @@ test('migrates 173 choices and 125 visibility rules in one read, preview and app
         fieldId,
         valueChanges,
       }));
-      const preview = await bulk(call, requests);
+      const preview = await migrate(call, requests);
       assert.equal(
         preview.structuredContent?.canApply,
         true,
         JSON.stringify(preview)
       );
       assert.equal(draft.getRevision(), 0);
-      const apply = await bulk(call, requests, {
+      const apply = await migrate(call, requests, {
         mode: 'apply',
         planDigest: preview.structuredContent?.planDigest,
       });
@@ -490,15 +505,16 @@ test('ordinary field edits and single-field option renames use separate tools', 
     const names = tools.map(tool => tool.name);
     for (const name of [
       'update_field',
-      'update_choice_option_value',
       'list_choice_fields',
-      'migration_bulk_update_option_values',
+      'migrate_choice_option_values',
     ]) {
       assert.ok(names.includes(name), name);
     }
     assert.equal(names.includes('update_field_condition'), false);
     assert.equal(names.includes('validate_field_schema'), false);
     assert.equal(names.includes('bulk_update_option_values'), false);
+    assert.equal(names.includes('update_choice_option_value'), false);
+    assert.equal(names.includes('migration_bulk_update_option_values'), false);
     const fieldLocation = {...location, fieldId: 'a'};
     const update = await call({
       name: 'update_field',
@@ -515,20 +531,23 @@ test('ordinary field edits and single-field option renames use separate tools', 
       condition('a')
     );
 
-    const rename = {
-      ...fieldLocation,
+    const fieldsToMigrate = [{...fieldLocation, valueChanges}];
+    const beforeMigration = draft.read();
+    const missingDigest = await migrate(call, fieldsToMigrate, {
       expectedRevision: 1,
-      valueChanges: [{from: 'Yes', to: 'yes'}],
-    };
-    const preview = await call({
-      name: 'update_choice_option_value',
-      arguments: {...rename, mode: 'preview'},
+      mode: 'apply',
     });
+    assert.equal(missingDigest.isError, true);
+    assert.equal(missingDigest.structuredContent?.code, 'plan_digest_required');
+    assert.deepEqual(draft.read(), beforeMigration);
+
+    const preview = await migrate(call, fieldsToMigrate, {expectedRevision: 1});
     assert.equal(preview.structuredContent?.canApply, true);
-    assert.equal(draft.getRevision(), 1);
-    const applied = await call({
-      name: 'update_choice_option_value',
-      arguments: {...rename, planDigest: preview.structuredContent?.planDigest},
+    assert.deepEqual(draft.read(), beforeMigration);
+    const applied = await migrate(call, fieldsToMigrate, {
+      expectedRevision: 1,
+      mode: 'apply',
+      planDigest: preview.structuredContent?.planDigest,
     });
     assert.equal(applied.isError, undefined, JSON.stringify(applied));
     assert.equal(applied.structuredContent?.revision, 2);

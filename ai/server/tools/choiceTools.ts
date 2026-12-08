@@ -13,15 +13,24 @@ import {
   readChoiceConfig,
 } from '../utils/choiceValues.ts';
 
-const optionUpdateSchema = {
+const optionUpdateInput = z.object({
   expectedRevision: formLocationSchema.expectedRevision,
   mode: z.enum(['preview', 'apply']),
-  referencePolicy: z.enum(['propagate', 'reject']),
+  fields: z
+    .array(choiceFieldChangeSchema)
+    .min(1)
+    .describe('Value mappings for one or more existing choice fields.'),
+  referencePolicy: z
+    .enum(['propagate', 'reject'])
+    .default('propagate')
+    .describe(
+      'Update supported references by default, or reject referenced changes.'
+    ),
   planDigest: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional()
-    .describe('Optional digest returned by preview, checked when applying.'),
+    .describe('Digest returned by preview. Required for apply.'),
   cleanupDanglingValues: z
     .boolean()
     .optional()
@@ -32,11 +41,6 @@ const optionUpdateSchema = {
     .boolean()
     .optional()
     .describe('Include individual edits with before and after values.'),
-};
-
-const optionUpdateInput = z.object({
-  ...optionUpdateSchema,
-  fields: z.array(choiceFieldChangeSchema).min(1),
 });
 
 function runOptionUpdate(
@@ -59,6 +63,16 @@ function runOptionUpdate(
         'The draft has changed. Read list_choice_fields before retrying.'
       );
     }
+    if (mode === 'apply' && planDigest === undefined) {
+      return toolResult(
+        {
+          code: 'plan_digest_required',
+          message: 'Preview the migration and supply its planDigest to apply.',
+          revision,
+        },
+        true
+      );
+    }
     const {changes, ...plan} = planOptionValueUpdate(notebook, revision, {
       fields,
       referencePolicy,
@@ -72,7 +86,7 @@ function runOptionUpdate(
         ...report,
       });
     }
-    if (planDigest && planDigest !== plan.planDigest) {
+    if (planDigest !== plan.planDigest) {
       return toolResult(
         {
           ...report,
@@ -152,31 +166,10 @@ export function registerChoiceTools(server: McpServer, draft: SurveyDraft) {
   );
 
   server.registerTool(
-    'update_choice_option_value',
+    'migrate_choice_option_values',
     {
       description:
-        'Rename stored option values on one existing choice field, such as changing the value Car to car. Applies by default and safely updates affected references in the same edit. Use update_field for labels and other settings.',
-      inputSchema: {
-        ...choiceFieldChangeSchema.shape,
-        ...optionUpdateSchema,
-        mode: optionUpdateSchema.mode.default('apply'),
-        referencePolicy:
-          optionUpdateSchema.referencePolicy.default('propagate'),
-      },
-      annotations: {destructiveHint: true, openWorldHint: false},
-    },
-    ({formId, sectionId, fieldId, valueChanges, ...options}) =>
-      runOptionUpdate(draft, {
-        ...options,
-        fields: [{formId, sectionId, fieldId, valueChanges}],
-      })
-  );
-
-  server.registerTool(
-    'migration_bulk_update_option_values',
-    {
-      description:
-        'Preview or apply a coordinated migration of stored option values across multiple choice fields. Start with mode preview, then apply the same mappings with the plan digest. For one field, use update_choice_option_value.',
+        'Migrate stored option values on one or more choice fields in the survey draft, including supported references. Start with mode preview, then use mode apply with the same revision, mappings, migration settings, and the returned planDigest. Use update_field for display labels.',
       inputSchema: optionUpdateInput.shape,
       annotations: {destructiveHint: true, openWorldHint: false},
     },

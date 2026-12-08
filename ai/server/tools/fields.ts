@@ -96,7 +96,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'update_field',
     {
       description:
-        'Update a field’s component parameters, visibility condition, or both. Omit a property to keep it, or pass null as condition to clear visibility rules. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Conditions support same-form, parent-record, linked-record, and notebook metadata references. Use update_choice_option_value to change a stored choice value.',
+        'Update a field’s component parameters, visibility condition, or both. Omit a property to keep it, or pass null as condition to clear visibility rules. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Conditions support same-form, parent-record, linked-record, and notebook metadata references. Use migrate_choice_option_values to change stored choice values.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...fieldLocation,
@@ -135,7 +135,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
             if (changesExistingOptionValues(field, parameters)) {
               throw new SurveyEditError(
                 'invalid_edit',
-                'Use update_choice_option_value to change stored values in one field, or migration_bulk_update_option_values for a coordinated migration. These tools check and update references.'
+                'Use migrate_choice_option_values to preview and apply stored choice value changes with reference updates.'
               );
             }
             const current = field['component-parameters'];
