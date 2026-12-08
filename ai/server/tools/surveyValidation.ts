@@ -4,8 +4,12 @@ import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
 import type {SurveyDraft} from '../surveyDraft.ts';
+import {idSchema} from '../utils/_schema.ts';
 import {toolResult} from '../utils/_shared.ts';
-import {validateSurveyIssues} from '../utils/surveyValidation.ts';
+import {
+  validateFieldIssues,
+  validateSurveyIssues,
+} from '../utils/surveyValidation.ts';
 
 export function registerSurveyValidationTool(
   server: McpServer,
@@ -15,8 +19,13 @@ export function registerSurveyValidationTool(
     'validate_survey_schema',
     {
       description:
-        'Validate the current draft or a proposed notebook bundle. Returns errors and warnings with paths. Does not edit the draft.',
+        'Validate the current draft or a proposed notebook bundle. Use fieldId to check one field in its survey context, including visibility and computed expressions. Returns errors and warnings with paths without editing the draft.',
       inputSchema: {
+        fieldId: idSchema
+          .optional()
+          .describe(
+            'Field ID to validate. Omit to validate the entire survey.'
+          ),
         notebook: z
           .unknown()
           .optional()
@@ -26,8 +35,12 @@ export function registerSurveyValidationTool(
       },
       annotations: {readOnlyHint: true, openWorldHint: false},
     },
-    ({notebook}) => {
+    ({fieldId, notebook}) => {
       const snapshot = notebook === undefined ? draft.read() : undefined;
+      const scope = {
+        ...(fieldId !== undefined && {fieldId}),
+        ...(snapshot && {revision: snapshot.revision}),
+      };
       let definition: NotebookDefinition;
       try {
         definition =
@@ -35,14 +48,18 @@ export function registerSurveyValidationTool(
           dataModel.normalizeNotebookUiSpecification(notebook);
       } catch (error) {
         return toolResult({
+          ...scope,
           valid: false,
           issues: notebookIssues(notebook, error),
         });
       }
-      const issues = validateSurveyIssues(definition);
+      const issues =
+        fieldId === undefined
+          ? validateSurveyIssues(definition)
+          : validateFieldIssues(definition, fieldId);
       return toolResult({
+        ...scope,
         valid: !issues.some(issue => issue.severity === 'error'),
-        ...(snapshot && {revision: snapshot.revision}),
         issues,
       });
     }

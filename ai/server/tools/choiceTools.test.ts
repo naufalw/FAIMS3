@@ -497,6 +497,7 @@ test('ordinary field edits and single-field option renames use separate tools', 
       assert.ok(names.includes(name), name);
     }
     assert.equal(names.includes('update_field_condition'), false);
+    assert.equal(names.includes('validate_field_schema'), false);
     assert.equal(names.includes('bulk_update_option_values'), false);
     const fieldLocation = {...location, fieldId: 'a'};
     const update = await call({
@@ -556,7 +557,7 @@ test('validates the selected field after creation and update without changing th
     });
     assert.ok(!created.isError, JSON.stringify(created));
     const validate = () =>
-      call({name: 'validate_field_schema', arguments: {fieldId}});
+      call({name: 'validate_survey_schema', arguments: {fieldId}});
     const invalid = await validate();
     assert.ok(!invalid.isError);
     assert.equal(invalid.structuredContent?.valid, false);
@@ -622,6 +623,30 @@ test('validates the selected field after creation and update without changing th
       fieldIssues,
       surveyIssues.filter(issue => issue.path[2] === fieldId)
     );
+
+    const beforePreflight = draft.read();
+    const proposal = structuredClone(beforePreflight.notebook);
+    proposal.uiSpec.fields[fieldId].condition = null;
+    const preflight = await call({
+      name: 'validate_survey_schema',
+      arguments: {fieldId, notebook: proposal},
+    });
+    assert.deepEqual(preflight.structuredContent, {
+      fieldId,
+      valid: true,
+      issues: [],
+    });
+
+    const missing = await call({
+      name: 'validate_survey_schema',
+      arguments: {fieldId: 'unknown'},
+    });
+    assert.equal(missing.structuredContent?.valid, false);
+    assert.equal(
+      (missing.structuredContent?.issues as typeof fieldIssues)[0].code,
+      'unknown_field'
+    );
+    assert.deepEqual(draft.read(), beforePreflight);
   });
 });
 

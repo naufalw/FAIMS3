@@ -16,7 +16,6 @@ import {
 } from '../utils/_shared.ts';
 import {changesExistingOptionValues} from '../utils/choiceValues.ts';
 import {findFieldReferences} from '../utils/fieldReferences.ts';
-import {validateFieldIssues} from '../utils/surveyValidation.ts';
 import {rejectVisibilityCycle} from '../utils/visibilityCycles.ts';
 
 const {FieldDefinitionSchema, BaseFieldParametersSchema} = dataModel;
@@ -176,26 +175,6 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
       } catch (error) {
         return surveyToolError(error, revision);
       }
-    }
-  );
-
-  server.registerTool(
-    'validate_field_schema',
-    {
-      description:
-        'Validate an existing field in the current draft after creating or updating it. Returns survey validation issues for its configuration, references, visibility, and computed expression.',
-      inputSchema: {fieldId: idSchema.describe('Existing field ID')},
-      annotations: {readOnlyHint: true, openWorldHint: false},
-    },
-    ({fieldId}) => {
-      const {notebook, revision} = draft.read();
-      const issues = validateFieldIssues(notebook, fieldId);
-      return toolResult({
-        fieldId,
-        revision,
-        valid: !issues.some(issue => issue.severity === 'error'),
-        issues,
-      });
     }
   );
 
