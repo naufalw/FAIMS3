@@ -45,14 +45,25 @@ if (values.help) {
       const outputDir = await mkdtemp(join(runDir, `${evalCase.id}-`));
       const workdir = await mkdtemp(join(tmpdir(), 'faims-eval-'));
 
+      const result = {
+        model,
+        caseId: evalCase.id,
+        status: 'passed',
+        error: undefined as string | undefined,
+      }
+
       try {
         await runCase(evalCase, model, workdir, outputDir);
       } catch (error) {
+        result.status = 'failed';
+        result.error = error instanceof Error ? error.message : String(error);
         console.error(`FAIL [${model}] ${evalCase.id}`, error);
         process.exitCode = 1;
       } finally {
         await rm(workdir, { recursive: true, force: true });
       }
+
+      await writeFile(join(outputDir, "result.json"), JSON.stringify(result, null, 2) + '\n');
     }
   }
 }
