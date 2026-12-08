@@ -182,7 +182,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'get_field_references',
     {
       description:
-        'Find where a field is referenced within its form, including visibility conditions, computed expressions, templates, and form display settings.',
+        'Find references to a field across the survey, including other sections using it, visibility conditions, computed expressions, templates, and form display settings. Each reference includes its owning form and path in the notebook.',
       inputSchema: fieldLocation,
       annotations: {readOnlyHint: true, openWorldHint: false},
     },
@@ -192,8 +192,8 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         locateField(notebook.uiSpec, formId, sectionId, fieldId);
         const references = findFieldReferences(
           notebook.uiSpec,
-          formId,
-          fieldId
+          fieldId,
+          sectionId
         );
         return toolResult({formId, sectionId, fieldId, revision, references});
       } catch (error) {
@@ -220,35 +220,27 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         expectedRevision,
         ({uiSpec}) => {
           const {section} = locateField(uiSpec, formId, sectionId, fieldId);
-          const otherSection = Object.entries(uiSpec.views).find(
-            ([id, view]) => id !== sectionId && view.fields.includes(fieldId)
-          );
-          if (otherSection) {
-            throw new SurveyEditError(
-              'invalid_edit',
-              `Field "${fieldId}" is also used in section "${otherSection[0]}".`
-            );
-          }
-          const references = Object.keys(uiSpec.viewsets).flatMap(ownerFormId =>
-            findFieldReferences(uiSpec, ownerFormId, fieldId)
-              .filter(
-                reference =>
-                  !('fieldId' in reference) || reference.fieldId !== fieldId
-              )
-              .map(reference => {
-                const owner =
-                  'fieldId' in reference
-                    ? `field "${reference.fieldId}"`
-                    : 'sectionId' in reference
-                      ? `section "${reference.sectionId}"`
-                      : `form "${ownerFormId}"`;
-                return `${owner} (${reference.type})`;
-              })
+          const references = findFieldReferences(
+            uiSpec,
+            fieldId,
+            sectionId
+          ).filter(
+            reference =>
+              !('fieldId' in reference) || reference.fieldId !== fieldId
           );
           if (references.length) {
+            const owners = references.map(reference => {
+              const owner =
+                'fieldId' in reference
+                  ? `field "${reference.fieldId}"`
+                  : 'sectionId' in reference
+                    ? `section "${reference.sectionId}"`
+                    : `form "${reference.formId}"`;
+              return `${owner} (${reference.type})`;
+            });
             throw new SurveyEditError(
               'invalid_edit',
-              `Field "${fieldId}" is still referenced by ${[...new Set(references)].join(', ')}.`
+              `Field "${fieldId}" is still referenced by ${[...new Set(owners)].join(', ')}. Use get_field_references for owning forms and paths.`
             );
           }
           section.fields = section.fields.filter(id => id !== fieldId);

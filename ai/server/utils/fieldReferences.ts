@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {dataModel, type NotebookDefinition} from '../dataModel.ts';
-import {conditionFieldIds, fieldChoiceOptions} from './conditionReferences.ts';
+import {
+  conditionFieldIds,
+  conditionReferences,
+  fieldChoiceOptions,
+} from './conditionReferences.ts';
 
 const {CompiledChoiceOptionSchema, extractExpressionReferences} = dataModel;
 
-type FieldReference =
+type ReferencePath = (string | number)[];
+
+type FieldReference = {formId: string | null; path: ReferencePath} & (
+  | {type: 'section-membership'; sectionId: string}
   | {type: 'section-condition'; sectionId: string}
   | {
       type: 'field-condition' | 'computed-expression' | 'templated-string';
@@ -20,7 +27,8 @@ type FieldReference =
       optionValue: string;
     }
   | {type: 'parent-field-display'; sectionId: string; fieldId: string}
-  | {type: 'form-summary' | 'form-hrid'};
+  | {type: 'form-summary' | 'form-hrid'}
+);
 
 function refersToField(reference: string, targetId: string): boolean {
   if (reference === targetId) return true;
@@ -36,49 +44,136 @@ function refersToField(reference: string, targetId: string): boolean {
   }
 }
 
+function* matchingConditionPaths(
+  condition: unknown,
+  targetId: string,
+  path: ReferencePath
+) {
+  for (const {fieldId, childIndices} of conditionReferences(condition)) {
+    if (refersToField(fieldId, targetId)) {
+      yield [
+        ...path,
+        ...childIndices.flatMap(index => ['conditions', index]),
+        'field',
+      ];
+    }
+  }
+}
+
 export function findFieldReferences(
   uiSpec: NotebookDefinition['uiSpec'],
-  formId: string,
-  targetId: string
+  targetId: string,
+  targetSectionId: string
 ): FieldReference[] {
   const references: FieldReference[] = [];
-  const form = uiSpec.viewsets[formId];
-  if (form.summary_fields?.includes(targetId))
-    references.push({type: 'form-summary'});
-  if (form.hridField === targetId) references.push({type: 'form-hrid'});
+  const sectionOwners = new Map<string, string[]>();
 
-  for (const sectionId of new Set(form.views)) {
-    if (!Object.hasOwn(uiSpec.views, sectionId)) continue;
-    const section = uiSpec.views[sectionId];
-    if (
-      [...conditionFieldIds(section.condition)].some(id =>
-        refersToField(id, targetId)
-      )
-    ) {
-      references.push({type: 'section-condition', sectionId});
-    }
-
-    for (const fieldId of new Set(section.fields)) {
-      if (!Object.hasOwn(uiSpec.fields, fieldId)) continue;
-      const field = uiSpec.fields[fieldId];
-      if (
-        field['component-name'] === 'ParentFieldDisplay' &&
-        field['component-parameters'].parentFieldId === targetId
-      ) {
-        references.push({type: 'parent-field-display', sectionId, fieldId});
+  for (const [formId, form] of Object.entries(uiSpec.viewsets)) {
+    form.summary_fields?.forEach((fieldId, index) => {
+      if (fieldId === targetId) {
+        references.push({
+          type: 'form-summary',
+          formId,
+          path: ['uiSpec', 'viewsets', formId, 'summary_fields', index],
+        });
       }
-      for (const {fieldIds, ...reference} of fieldDependencies(field)) {
+    });
+    if (form.hridField === targetId) {
+      references.push({
+        type: 'form-hrid',
+        formId,
+        path: ['uiSpec', 'viewsets', formId, 'hridField'],
+      });
+    }
+    for (const sectionId of new Set(form.views)) {
+      const owners = sectionOwners.get(sectionId);
+      if (owners) owners.push(formId);
+      else sectionOwners.set(sectionId, [formId]);
+    }
+  }
+
+  for (const [sectionId, section] of Object.entries(uiSpec.views)) {
+    const sectionPath = ['uiSpec', 'views', sectionId];
+    for (const formId of sectionOwners.get(sectionId) ?? [null]) {
+      if (sectionId !== targetSectionId) {
+        section.fields.forEach((fieldId, index) => {
+          if (fieldId === targetId) {
+            references.push({
+              type: 'section-membership',
+              formId,
+              sectionId,
+              path: [...sectionPath, 'fields', index],
+            });
+          }
+        });
+      }
+
+      if (formId === null) continue;
+      for (const path of matchingConditionPaths(section.condition, targetId, [
+        ...sectionPath,
+        'condition',
+      ])) {
+        references.push({type: 'section-condition', formId, sectionId, path});
+      }
+
+      for (const fieldId of new Set(section.fields)) {
+        if (!Object.hasOwn(uiSpec.fields, fieldId)) continue;
+        const field = uiSpec.fields[fieldId];
+        const location = {formId, sectionId, fieldId};
+        const fieldPath = ['uiSpec', 'fields', fieldId];
+        const parametersPath = [...fieldPath, 'component-parameters'];
         if (
-          fieldIds.some(id =>
-            refersToField(
-              reference.type === 'templated-string'
-                ? id.replace(/^[#^/]\s*/, '')
-                : id,
-              targetId
-            )
-          )
+          field['component-name'] === 'ParentFieldDisplay' &&
+          field['component-parameters'].parentFieldId === targetId
         ) {
-          references.push({...reference, sectionId, fieldId});
+          references.push({
+            type: 'parent-field-display',
+            ...location,
+            path: [...parametersPath, 'parentFieldId'],
+          });
+        }
+
+        for (const path of matchingConditionPaths(field.condition, targetId, [
+          ...fieldPath,
+          'condition',
+        ])) {
+          references.push({type: 'field-condition', ...location, path});
+        }
+
+        for (const {option, index} of parsedChoiceOptions(field)) {
+          for (const path of matchingConditionPaths(
+            option.condition,
+            targetId,
+            [...parametersPath, 'ElementProps', 'options', index, 'condition']
+          )) {
+            references.push({
+              type: 'option-condition',
+              ...location,
+              optionIndex: index,
+              optionValue: option.value,
+              path,
+            });
+          }
+        }
+
+        for (const {type, fieldIds} of derivedFieldDependencies(field)) {
+          if (
+            fieldIds.some(id =>
+              refersToField(
+                type === 'templated-string' ? id.replace(/^[#^/]\s*/, '') : id,
+                targetId
+              )
+            )
+          ) {
+            references.push({
+              type,
+              ...location,
+              path: [
+                ...parametersPath,
+                type === 'templated-string' ? 'template' : 'expression',
+              ],
+            });
+          }
         }
       }
     }

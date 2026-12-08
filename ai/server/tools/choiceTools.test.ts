@@ -676,9 +676,25 @@ test('rejects deleting a field with references and allows deletion once they are
       'dependent',
       'TextField',
       {},
-      {condition: condition('status')}
+      {
+        condition: {
+          operator: 'and',
+          conditions: [
+            condition('_PARENT.status'),
+            condition('_PARENT.status'),
+          ],
+        },
+      }
     ),
+    child: field('child', 'RelatedRecordSelector', {
+      related_type: 'details',
+      relation_type: 'faims-core::Child',
+    }),
   });
+  initial.uiSpec.views.main.fields = ['status', 'child'];
+  initial.uiSpec.views.details = {fields: ['dependent']};
+  initial.uiSpec.viewsets.details = {views: ['details']};
+  initial.uiSpec.views.extra = {fields: ['status']};
   initial.uiSpec.viewsets.survey.summary_fields = ['status'];
 
   await withTools(initial, async (call, draft) => {
@@ -688,8 +704,32 @@ test('rejects deleting a field with references and allows deletion once they are
       arguments: args,
     });
     assert.deepEqual(references.structuredContent?.references, [
-      {type: 'form-summary'},
-      {type: 'field-condition', sectionId: 'main', fieldId: 'dependent'},
+      {
+        type: 'form-summary',
+        formId: 'survey',
+        path: ['uiSpec', 'viewsets', 'survey', 'summary_fields', 0],
+      },
+      ...[0, 1].map(index => ({
+        type: 'field-condition',
+        formId: 'details',
+        sectionId: 'details',
+        fieldId: 'dependent',
+        path: [
+          'uiSpec',
+          'fields',
+          'dependent',
+          'condition',
+          'conditions',
+          index,
+          'field',
+        ],
+      })),
+      {
+        type: 'section-membership',
+        formId: null,
+        sectionId: 'extra',
+        path: ['uiSpec', 'views', 'extra', 'fields', 0],
+      },
     ]);
 
     const rejected = await call({
@@ -699,22 +739,36 @@ test('rejects deleting a field with references and allows deletion once they are
     assert.equal(rejected.isError, true);
     assert.match(
       String(rejected.structuredContent?.message),
-      /form "survey" \(form-summary\).*field "dependent" \(field-condition\)/
+      /form "survey" \(form-summary\).*field "dependent" \(field-condition\).*section "extra" \(section-membership\)/
     );
     assert.deepEqual(draft.read(), {revision: 0, notebook: initial});
 
     draft.edit(0, ({uiSpec}) => {
-      delete uiSpec.fields.dependent.condition;
       delete uiSpec.viewsets.survey.summary_fields;
+      uiSpec.views.extra.fields = [];
     });
-    const removed = await call({
+    const crossFormBlocker = await call({
       name: 'delete_field',
       arguments: {...args, expectedRevision: 1},
     });
+    assert.equal(crossFormBlocker.isError, true);
+    assert.match(
+      String(crossFormBlocker.structuredContent?.message),
+      /field "dependent" \(field-condition\)/
+    );
+    assert.equal(draft.getRevision(), 1);
+
+    draft.edit(1, ({uiSpec}) => {
+      delete uiSpec.fields.dependent.condition;
+    });
+    const removed = await call({
+      name: 'delete_field',
+      arguments: {...args, expectedRevision: 2},
+    });
     assert.ok(!removed.isError, JSON.stringify(removed));
     const {notebook: result, revision} = draft.read();
-    assert.equal(revision, 2);
+    assert.equal(revision, 3);
     assert.equal(Object.hasOwn(result.uiSpec.fields, 'status'), false);
-    assert.deepEqual(result.uiSpec.views.main.fields, ['dependent']);
+    assert.deepEqual(result.uiSpec.views.main.fields, ['child']);
   });
 });
