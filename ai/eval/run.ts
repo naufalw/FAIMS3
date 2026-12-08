@@ -11,6 +11,9 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events } from "./trace.ts";
 
+type AttemptDetails = Partial<
+  Pick<ReturnType<typeof events>, 'toolCalls' | 'reply' | 'usage'>
+>;
 
 const { values } = parseArgs({
   options: {
@@ -46,6 +49,7 @@ if (values.help) {
     status: string;
     error?: string;
     artifactDir: string;
+    toolCallCount?: number;
   }> = [];
 
   for (const model of models) {
@@ -59,9 +63,10 @@ if (values.help) {
         status: 'passed',
         error: undefined as string | undefined,
       }
+      const details: AttemptDetails = {};
 
       try {
-        await runCase(evalCase, model, workdir, outputDir);
+        await runCase(evalCase, model, workdir, outputDir, details);
       } catch (error) {
         result.status = 'failed';
         result.error = error instanceof Error ? error.message : String(error);
@@ -71,8 +76,15 @@ if (values.help) {
         await rm(workdir, { recursive: true, force: true });
       }
 
-      await writeFile(join(outputDir, "result.json"), JSON.stringify(result, null, 2) + '\n');
-      results.push({ ...result, artifactDir: relative(runDir, outputDir) });
+      await writeFile(
+        join(outputDir, 'result.json'),
+        JSON.stringify({...result, ...details}, null, 2) + '\n'
+      );
+      results.push({
+        ...result,
+        artifactDir: relative(runDir, outputDir),
+        toolCallCount: details.toolCalls?.length,
+      });
     }
   }
 
@@ -84,7 +96,13 @@ if (values.help) {
 }
 
 
-async function runCase(evalCase: EvalCase, model: string, workdir: string, outputDir: string) {
+async function runCase(
+  evalCase: EvalCase,
+  model: string,
+  workdir: string,
+  outputDir: string,
+  details: AttemptDetails
+) {
   const fixture = await readFile(evalCase.fixture, 'utf-8');
   const draft = createSurveyDraft(JSON.parse(fixture));
   const before = draft.read();
@@ -106,14 +124,19 @@ async function runCase(evalCase: EvalCase, model: string, workdir: string, outpu
 
     const mcpUrl = `http://127.0.0.1:${address.port}/api/mcp`;
 
-    const jsonl = await runCodex(model, mcpUrl, workdir, evalCase.prompt);
+    const {jsonl, code, signal} = await runCodex(model, mcpUrl, workdir, evalCase.prompt);
     const after = draft.read();
     await Promise.all([
       writeFile(join(outputDir, 'before.json'), JSON.stringify(before, null, 2)),
       writeFile(join(outputDir, 'after.json'), JSON.stringify(after, null, 2)),
       writeFile(join(outputDir, 'events.jsonl'), jsonl)
     ])
-    const { calls, reply } = events(jsonl, 'faims');
+    const {calls, toolCalls, reply, usage, turnError} = events(jsonl, 'faims');
+    Object.assign(details, {toolCalls, reply, usage});
+    if (code !== 0) {
+      throw new Error(`Codex exited with ${signal ?? code}${turnError ? `. ${turnError}` : ''}`);
+    }
+    if (turnError) throw new Error(turnError);
 
     evalCase.grade({ before, after, calls, reply });
     console.log(`[${model}] PASS ${evalCase.id}`)
@@ -148,13 +171,5 @@ async function runCodex(model: string, mcpUrl: string, workdir: string, prompt: 
   child.stdin.end(prompt);
 
   const [code, signal] = await exit;
-  if (code !== 0) {
-    throw new Error(`Codex exited with ${signal ?? code}`);
-  }
-
-  return jsonl
-}
-
-
-async function main() {
+  return {jsonl, code, signal};
 }
