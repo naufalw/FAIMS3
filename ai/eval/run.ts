@@ -7,7 +7,7 @@ import { serveSurveyMcp } from "../server/surveyMcp.ts";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events } from "./trace.ts";
 
@@ -40,6 +40,14 @@ if (values.help) {
 
   const runDir = await mkdtemp(join(resultsRoot, 'run-'));
 
+  const results: Array<{
+    model: string;
+    caseId: string;
+    status: string;
+    error?: string;
+    artifactDir: string;
+  }> = [];
+
   for (const model of models) {
     for (const evalCase of selectedCases) {
       const outputDir = await mkdtemp(join(runDir, `${evalCase.id}-`));
@@ -64,8 +72,15 @@ if (values.help) {
       }
 
       await writeFile(join(outputDir, "result.json"), JSON.stringify(result, null, 2) + '\n');
+      results.push({ ...result, artifactDir: relative(runDir, outputDir) });
     }
   }
+
+  const summaryPath = join(runDir, 'summary.json');
+
+  await writeFile(summaryPath, JSON.stringify({ models, results }, null, 2) + '\n');
+
+  console.log(`summary: ${summaryPath}`)
 }
 
 
@@ -101,7 +116,7 @@ async function runCase(evalCase: EvalCase, model: string, workdir: string, outpu
     const { calls, reply } = events(jsonl, 'faims');
 
     evalCase.grade({ before, after, calls, reply });
-    console.log(`PASS ${evalCase.id}`)
+    console.log(`[${model}] PASS ${evalCase.id}`)
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()))
   }
