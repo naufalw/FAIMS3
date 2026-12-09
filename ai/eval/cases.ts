@@ -5,6 +5,7 @@ import {getFieldInfo} from '@faims3/forms';
 import type {SurveyDraft} from '../server/surveyDraft.ts';
 import {readChoiceConfig} from '../server/utils/choiceValues.ts';
 import {isRecord} from '../server/utils/conditionReferences.ts';
+import {validateFieldIssues} from '../server/utils/surveyValidation.ts';
 
 type Snapshot = ReturnType<SurveyDraft['read']>;
 
@@ -26,8 +27,34 @@ export type EvalCase = {
   }) => void;
 };
 
-const siteSurvey = new URL('./fixtures/site-survey.json', import.meta.url);
 const emptySurvey = new URL('./fixtures/empty-survey.json', import.meta.url);
+
+const allFieldTypes = [
+  ['faims-custom::TextField', 'Text field'],
+  ['faims-custom::Email', 'Email'],
+  ['faims-custom::RichText', 'RichText'],
+  ['faims-custom::TakePhoto', 'Take Photo'],
+  ['faims-custom::FileUploader', 'Upload a File'],
+  ['faims-custom::RelatedRecordSelector', 'Add Related Record'],
+  ['faims-custom::TemplatedStringField', 'Templated String Field'],
+  ['faims-custom::MultiSelect', 'Select multiple'],
+  ['faims-custom::AdvancedSelect', 'Select Field (Hierarchical)'],
+  ['faims-custom::RadioGroup', 'Select single'],
+  ['faims-custom::TakePoint', 'Take point'],
+  ['mapping-plugin::MapFormField', 'Map Field'],
+  ['qrcode::QRCodeFormField', 'Scan QR Code'],
+  ['faims-custom::DatePicker', 'Date only picker'],
+  ['faims-custom::DateTimePicker', 'Date and time picker'],
+  ['faims-custom::MonthPicker', 'Month only picker'],
+  ['faims-custom::PercentageSlider', 'Percentage Slider'],
+  ['faims-custom::NumberField', 'Number field'],
+  ['faims-custom::ComputedNumber', 'Computed Number'],
+  ['faims-custom::ComputedText', 'Computed Text'],
+  ['faims-custom::AddressField', 'Address'],
+  ['faims-custom::AudioRecorder', 'Audio Recorder'],
+  ['faims-custom::ParentFieldDisplay', 'Parent Field Value'],
+] as const;
+
 export const cases: EvalCase[] = [
   // Creating Surveys
 
@@ -84,4 +111,76 @@ export const cases: EvalCase[] = [
     },
   },
 
+  {
+    id: 'use-all-field-types',
+    fixture: emptySurvey,
+    prompt: [
+      'Starting from this blank survey, create one form called "form 1" with one section called "section 1".',
+      `In that section, create exactly one field for each of these ${allFieldTypes.length} types in the order listed:`,
+      ...allFieldTypes.map(([, label], index) => `${index + 1}. ${label}`),
+      'Use the Designer display names above as the field labels and the canonical IDs from list_field_types to identify the types.',
+      'Use simple example options, content, and expressions where needed. Leave settings that require a separate parent or related form at their defaults.',
+    ].join('\n'),
+    grade({after}) {
+      const {viewsets, views, fields} = after.notebook.uiSpec;
+      const forms = Object.values(viewsets);
+      assert.equal(forms.length, 1, 'Expected exactly one form');
+      const [form] = forms;
+      assert.equal(form.label, 'form 1');
+
+      const sections = Object.entries(views);
+      assert.equal(sections.length, 1, 'Expected exactly one section');
+      const [[sectionId, section]] = sections;
+      assert.equal(section.label, 'section 1');
+      assert.deepEqual(form.views, [sectionId]);
+
+      assert.equal(Object.keys(fields).length, allFieldTypes.length);
+      assert.equal(section.fields.length, allFieldTypes.length);
+      assert.equal(
+        new Set(section.fields).size,
+        section.fields.length,
+        'Expected unique field IDs in the section'
+      );
+
+      allFieldTypes.forEach(([fieldType, label], index) => {
+        const fieldId = section.fields[index];
+        assert.ok(Object.hasOwn(fields, fieldId), `Missing field "${fieldId}"`);
+        const field = fields[fieldId];
+        assert.equal(
+          `${field['component-namespace']}::${field['component-name']}`,
+          fieldType,
+          `Expected field ${index + 1} to have the type for "${label}"`
+        );
+        const params = field['component-parameters'];
+        assert.equal(params.label, label);
+
+        const isRelatedRecord =
+          fieldType === 'faims-custom::RelatedRecordSelector';
+        if (isRelatedRecord) {
+          assert.equal(
+            params.related_type,
+            '',
+            'Expected the default related form setting'
+          );
+        }
+        if (fieldType === 'faims-custom::ParentFieldDisplay') {
+          assert.equal(
+            params.parentFieldId,
+            '',
+            'Expected the default parent field setting'
+          );
+        }
+
+        const errors = validateFieldIssues(after.notebook, fieldId).filter(
+          issue =>
+            issue.severity === 'error' &&
+            // The Designer default leaves the related form unconfigured.
+            !(isRelatedRecord &&
+              issue.code === 'missing_form_reference' &&
+              issue.path.at(-1) === 'related_type')
+        );
+        assert.deepEqual(errors, [], `Schema validation failed for "${label}"`);
+      });
+    },
+  },
 ];
