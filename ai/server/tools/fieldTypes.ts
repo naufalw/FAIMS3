@@ -5,12 +5,39 @@ import {z} from 'zod';
 import {FieldSpecList} from '@faims3/forms';
 import {toolResult} from '../utils/_shared.ts';
 
+const computedExpressionSyntax = [
+  'Set component-parameters.expression to a single expression.',
+  'Use single braces around field storage IDs, such as {f_a1b2c3}. Use the exact IDs from the form.',
+  'Use {_PARENT.field-id} for a parent field, {link-field-id.target-field-id} for a single-link Related Records field, and {_METADATA.key} for custom notebook metadata (text).',
+  'Use {_CONSTANT.PI} or {_CONSTANT.E} for numeric constants.',
+  "Use + - * / % ^ for arithmetic (^ raises to a power), parentheses for grouping, and & to join text. Quote text literals, for example 'plot'.",
+  'Use < > <= >= for two numbers or two text values, == and != for matching types, and && || ! for booleans.',
+  'Use condition ? ifTrue : ifFalse with a boolean condition and two branches of the same type. Expression types are strict.',
+  'Other computed fields in the same form can be referenced when the dependencies are acyclic.',
+].join('\n');
+
+const computedSyntaxByFieldType = new Map([
+  [
+    'faims-custom::ComputedNumber',
+    `${computedExpressionSyntax}\nThe result must be a number. Examples: {width-id} * {length-id} and {depth-id} > 0 ? {depth-id} * 12 : 0.`,
+  ],
+  [
+    'faims-custom::ComputedText',
+    `${computedExpressionSyntax}\nThe result must be text. Examples: {site-code-id} & '-A' and {depth-id} > 0 ? 'Deep' : 'Shallow'.`,
+  ],
+]);
+
 const fieldTypes = new Map(
   FieldSpecList.map(({namespace, name, returns, fieldPropsSchema}) => {
     const fieldType = `${namespace}::${name}`;
+    const syntax = computedSyntaxByFieldType.get(fieldType);
     return [
       fieldType,
-      {summary: {fieldType, namespace, name, returns}, fieldPropsSchema},
+      {
+        summary: {fieldType, namespace, name, returns},
+        fieldPropsSchema,
+        syntax,
+      },
     ];
   })
 );
@@ -34,7 +61,7 @@ export function registerFieldTypeTools(server: McpServer) {
     'get_field_type',
     {
       description:
-        'Get the component identity, stored return type, and JSON Schema for configuring a FAIMS field. create_field fills in component-parameters.name from fieldId.',
+        'Get the component identity, stored return type, and JSON Schema for configuring a FAIMS field, plus the expression syntax guide for computed fields. create_field fills in component-parameters.name from fieldId.',
       inputSchema: {
         fieldType: z
           .string()
@@ -57,6 +84,7 @@ export function registerFieldTypeTools(server: McpServer) {
       }
       return toolResult({
         ...entry.summary,
+        ...(entry.syntax ? {syntax: entry.syntax} : {}),
         parameters: entry.fieldPropsSchema
           ? z.toJSONSchema(entry.fieldPropsSchema, {
               io: 'input',
