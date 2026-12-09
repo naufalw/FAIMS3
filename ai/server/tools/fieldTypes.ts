@@ -26,7 +26,21 @@ const computedExpressionSyntax = [
   'Other computed fields in the same form can be referenced when the dependencies are acyclic.',
 ].join('\n');
 
-const computedSyntaxByFieldType = new Map([
+const advancedSelectSyntax = [
+  'Set component-parameters.ElementProps.optiontree to an array of option nodes.',
+  'For compatibility with the Designer, include name and children on each node. Use an empty children array for a leaf. The type and label properties are optional.',
+  'In this two-level example, the first branch stops at Level 1. The second branch contains Level 2 and its child, Level 2.1.',
+  JSON.stringify(
+    [
+      {name: 'Level 1', label: 'example', type: 'image', children: []},
+      {name: 'Level 2', children: [{name: 'Level 2.1', children: []}]},
+    ],
+    null,
+    2
+  ),
+].join('\n');
+
+const syntaxByFieldType = new Map([
   [
     'faims-custom::ComputedNumber',
     `${computedExpressionSyntax}\nThe result must be a number. Examples: {width-id} * {length-id} and {depth-id} > 0 ? {depth-id} * 12 : 0.`,
@@ -35,6 +49,7 @@ const computedSyntaxByFieldType = new Map([
     'faims-custom::ComputedText',
     `${computedExpressionSyntax}\nThe result must be text. Examples: {site-code-id} & '-A' and {depth-id} > 0 ? 'Deep' : 'Shallow'.`,
   ],
+  ['faims-custom::AdvancedSelect', advancedSelectSyntax],
 ]);
 
 const fieldTypes = new Map(
@@ -42,7 +57,7 @@ const fieldTypes = new Map(
     ({namespace, name}) => !legacyChoiceFieldTypes.has(`${namespace}::${name}`)
   ).map(({namespace, name, returns, fieldPropsSchema}) => {
     const fieldType = `${namespace}::${name}`;
-    const syntax = computedSyntaxByFieldType.get(fieldType);
+    const syntax = syntaxByFieldType.get(fieldType);
     return [
       fieldType,
       {
@@ -80,7 +95,7 @@ export function registerFieldTypeTools(server: McpServer) {
     'get_field_type',
     {
       description:
-        'Get the component identity, display name, stored return type, and JSON Schema for configuring a FAIMS field, plus the expression syntax guide for computed fields. create_field fills in component-parameters.name from fieldId.',
+        'Get the component identity, display name, stored return type, and JSON Schema for configuring a FAIMS field, plus syntax guidance for computed fields and AdvancedSelect. create_field fills in component-parameters.name from fieldId.',
       inputSchema: {
         fieldType: z
           .string()
