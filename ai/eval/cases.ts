@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
+import {siteInspectionCase} from './cases/siteInspection.ts';
 import {getFieldInfo} from '@faims3/forms';
 import type {SurveyDraft} from '../server/surveyDraft.ts';
 import {readChoiceConfig} from '../server/utils/choiceValues.ts';
@@ -57,6 +58,7 @@ const allFieldTypes = [
 
 export const cases: EvalCase[] = [
   // Creating Surveys
+  siteInspectionCase,
 
   {
     id: 'create-one-form-section-field',

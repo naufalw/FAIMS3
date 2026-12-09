@@ -133,8 +133,8 @@ async function runCase(
     const {jsonl, code, signal} = await runCodex(model, mcpUrl, workdir, evalCase.prompt, reasoningEffort);
     const after = draft.read();
     await Promise.all([
-      writeFile(join(outputDir, 'before.json'), JSON.stringify(before, null, 2)),
-      writeFile(join(outputDir, 'after.json'), JSON.stringify(after, null, 2)),
+      writeFile(join(outputDir, 'before.json'), JSON.stringify(before.notebook, null, 2)),
+      writeFile(join(outputDir, 'after.json'), JSON.stringify(after.notebook, null, 2)),
       writeFile(join(outputDir, 'events.jsonl'), jsonl)
     ])
     const {calls, toolCalls, reply, usage, turnError} = events(jsonl, 'faims');
