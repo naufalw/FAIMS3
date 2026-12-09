@@ -5,7 +5,7 @@
  * Used by the field chooser and `fieldAdded` reducer via {@link getFieldSpec}.
  */
 
-import {fieldTypeDescriptions} from '@faims3/forms';
+import {fieldTypeDescriptions, fieldTypeDisplayNames} from '@faims3/forms';
 import {CategoryKey} from './field-categories';
 import {FieldType} from './state/initial';
 
@@ -32,7 +32,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       enableSpeech: true,
     },
     initialValue: '',
-    humanReadableName: 'Text field',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::TextField'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::TextField'],
     category: CategoryKey.TEXT,
     showInChooser: true,
@@ -55,7 +55,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       show_now_button: false,
     },
     initialValue: '',
-    humanReadableName: 'Date and time picker',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::DateTimePicker'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::DateTimePicker'],
     category: CategoryKey.DATETIME,
@@ -78,7 +78,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       show_now_button: false,
     },
     initialValue: '',
-    humanReadableName: 'Date only picker',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::DatePicker'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::DatePicker'],
     category: CategoryKey.DATETIME,
     showInChooser: true,
@@ -100,7 +100,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       show_now_button: false,
     },
     initialValue: '',
-    humanReadableName: 'Month only picker',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::MonthPicker'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::MonthPicker'],
     category: CategoryKey.DATETIME,
@@ -147,7 +147,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       advancedHelperText: '',
     },
     initialValue: false,
-    humanReadableName: 'Checkbox',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::Checkbox'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::Checkbox'],
     category: CategoryKey.CHOICE,
     deprecated: true,
@@ -172,7 +172,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       maxItems: null,
     },
     initialValue: null,
-    humanReadableName: 'Upload a File',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::FileUploader'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::FileUploader'],
     category: CategoryKey.MEDIA,
@@ -192,7 +192,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       required: false,
     },
     initialValue: null,
-    humanReadableName: 'Audio Recorder',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::AudioRecorder'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::AudioRecorder'],
     category: CategoryKey.MEDIA,
@@ -215,7 +215,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       geoTiff: '',
     },
     initialValue: '',
-    humanReadableName: 'Map Field',
+    humanReadableName: fieldTypeDisplayNames['mapping-plugin::MapFormField'],
     humanReadableDescription:
       fieldTypeDescriptions['mapping-plugin::MapFormField'],
     category: CategoryKey.LOCATION,
@@ -247,7 +247,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       },
     },
     initialValue: [],
-    humanReadableName: 'Select multiple',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::MultiSelect'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::MultiSelect'],
     category: CategoryKey.CHOICE,
@@ -274,7 +274,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       helperText: '',
     },
     initialValue: '',
-    humanReadableName: 'Select single',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::RadioGroup'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::RadioGroup'],
     category: CategoryKey.CHOICE,
     showInChooser: true,
@@ -290,7 +290,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       label: 'Unused',
       content: 'Hello __World__',
     },
-    humanReadableName: 'RichText',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::RichText'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::RichText'],
     category: CategoryKey.DISPLAY,
     showInChooser: true,
@@ -314,7 +314,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       allowLinkToExisting: false,
       hideCreateAnotherButton: true,
     },
-    humanReadableName: 'Add Related Record',
+    humanReadableName:
+      fieldTypeDisplayNames['faims-custom::RelatedRecordSelector'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::RelatedRecordSelector'],
     category: CategoryKey.RELATIONSHIP,
@@ -343,7 +344,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       },
     },
     initialValue: '',
-    humanReadableName: 'Select single (legacy dropdown)',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::Select'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::Select'],
     category: CategoryKey.CHOICE,
     showInChooser: false,
@@ -369,7 +370,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       valuetype: 'full',
     },
     initialValue: '',
-    humanReadableName: 'Select Field (Hierarchical)',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::AdvancedSelect'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::AdvancedSelect'],
     category: CategoryKey.CHOICE,
@@ -392,7 +393,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       maxItems: null,
     },
     initialValue: null,
-    humanReadableName: 'Take Photo',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::TakePhoto'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::TakePhoto'],
     category: CategoryKey.MEDIA,
     showInChooser: true,
@@ -409,7 +410,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       label: 'Take point',
     },
     initialValue: null,
-    humanReadableName: 'Take point',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::TakePoint'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::TakePoint'],
     category: CategoryKey.LOCATION,
     showInChooser: true,
@@ -430,7 +431,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       hidden: true,
     },
     initialValue: '',
-    humanReadableName: 'Templated String Field',
+    humanReadableName:
+      fieldTypeDisplayNames['faims-custom::TemplatedStringField'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::TemplatedStringField'],
     category: CategoryKey.TEXT,
@@ -449,7 +451,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       helperText: '',
     },
     initialValue: '',
-    humanReadableName: 'Scan QR Code',
+    humanReadableName: fieldTypeDisplayNames['qrcode::QRCodeFormField'],
     humanReadableDescription: fieldTypeDescriptions['qrcode::QRCodeFormField'],
     category: CategoryKey.TEXT,
     showInChooser: true,
@@ -469,7 +471,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       enableAutoSuggestion: true,
       allowFullAddressManualEntry: false,
     },
-    humanReadableName: 'Address',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::AddressField'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::AddressField'],
     category: CategoryKey.TEXT,
@@ -498,7 +500,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       },
     },
     initialValue: null,
-    humanReadableName: 'Number field',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::NumberField'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::NumberField'],
     category: CategoryKey.NUMBERS,
@@ -520,7 +522,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       required: false,
     },
     initialValue: '',
-    humanReadableName: 'Email',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::Email'],
     humanReadableDescription: fieldTypeDescriptions['faims-custom::Email'],
     category: CategoryKey.TEXT,
     showInChooser: true,
@@ -541,7 +543,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       max: 100,
     },
     initialValue: null,
-    humanReadableName: 'Percentage Slider',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::PercentageSlider'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::PercentageSlider'],
     category: CategoryKey.NUMBERS,
@@ -562,7 +564,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       expression: '',
     },
     initialValue: null,
-    humanReadableName: 'Computed Number',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::ComputedNumber'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::ComputedNumber'],
     category: CategoryKey.NUMBERS,
@@ -582,7 +584,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       expression: '',
     },
     initialValue: null,
-    humanReadableName: 'Computed Text',
+    humanReadableName: fieldTypeDisplayNames['faims-custom::ComputedText'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::ComputedText'],
     category: CategoryKey.TEXT,
@@ -602,7 +604,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       parentFieldId: '',
     },
     initialValue: null,
-    humanReadableName: 'Parent Field Value',
+    humanReadableName:
+      fieldTypeDisplayNames['faims-custom::ParentFieldDisplay'],
     humanReadableDescription:
       fieldTypeDescriptions['faims-custom::ParentFieldDisplay'],
     category: CategoryKey.DISPLAY,

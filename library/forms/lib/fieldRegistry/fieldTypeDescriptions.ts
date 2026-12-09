@@ -1,5 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
+/** Display names of canonical field types for the Designer and MCP clients. */
+export const fieldTypeDisplayNames: Readonly<Record<string, string>> = {
+  'faims-custom::TextField': 'Text field',
+  'faims-custom::DateTimePicker': 'Date and time picker',
+  'faims-custom::DatePicker': 'Date only picker',
+  'faims-custom::MonthPicker': 'Month only picker',
+  'faims-custom::Checkbox': 'Checkbox',
+  'faims-custom::FileUploader': 'Upload a File',
+  'faims-custom::AudioRecorder': 'Audio Recorder',
+  'mapping-plugin::MapFormField': 'Map Field',
+  'faims-custom::MultiSelect': 'Select multiple',
+  'faims-custom::RadioGroup': 'Select single',
+  'faims-custom::RichText': 'RichText',
+  'faims-custom::RelatedRecordSelector': 'Add Related Record',
+  'faims-custom::Select': 'Select single (legacy dropdown)',
+  'faims-custom::AdvancedSelect': 'Select Field (Hierarchical)',
+  'faims-custom::TakePhoto': 'Take Photo',
+  'faims-custom::TakePoint': 'Take point',
+  'faims-custom::TemplatedStringField': 'Templated String Field',
+  'qrcode::QRCodeFormField': 'Scan QR Code',
+  'faims-custom::AddressField': 'Address',
+  'faims-custom::NumberField': 'Number field',
+  'faims-custom::Email': 'Email',
+  'faims-custom::PercentageSlider': 'Percentage Slider',
+  'faims-custom::ComputedNumber': 'Computed Number',
+  'faims-custom::ComputedText': 'Computed Text',
+  'faims-custom::ParentFieldDisplay': 'Parent Field Value',
+};
+
 /** Descriptions of canonical field types for the Designer and MCP clients. */
 export const fieldTypeDescriptions: Readonly<Record<string, string>> = {
   'faims-custom::TextField':
