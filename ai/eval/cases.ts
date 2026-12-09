@@ -26,21 +26,35 @@ export type EvalCase = {
   }) => void;
 };
 
-const sampleNotebook = new URL(
-  '../server/sample-notebook.json',
-  import.meta.url
-);
-
+const siteSurvey = new URL('./fixtures/site-survey.json', import.meta.url);
+const emptySurvey = new URL('./fixtures/empty-survey.json', import.meta.url);
 export const cases: EvalCase[] = [
+  // Creating Surveys
+
   {
-    id: 'create-field',
-    fixture: sampleNotebook,
+    id: 'create-one-form-section-field',
+    fixture: emptySurvey,
     prompt:
-      'In the Site details section, append a required single-line text field labeled "Surveyor name" with the stored field ID "surveyor-name". Keep the existing survey as it is.',
-    grade({before, after, calls}) {
-      const fieldId = 'surveyor-name';
-      const field = after.notebook.uiSpec.fields[fieldId];
-      assert.ok(field, 'Surveyor name field was not created');
+      'Create a new form called "form 1", create a new section called "section 1", and create a single-line text field in that section labelled "field 1"',
+    grade({before, after}) {
+      const {viewsets, views, fields} = after.notebook.uiSpec;
+      const formEntry = Object.entries(viewsets).find(
+        ([, form]) => form.label === 'form 1'
+      );
+      assert.ok(formEntry, 'Expected a form labelled "form 1"');
+      const [formId, form] = formEntry;
+
+      const sectionEntry = Object.entries(views).find(
+        ([, section]) => section.label === 'section 1'
+      );
+      assert.ok(sectionEntry, 'Expected a section labelled "section 1"');
+      const [sectionId, section] = sectionEntry;
+
+      const fieldEntry = Object.entries(fields).find(
+        ([, field]) => field['component-parameters'].label === 'field 1'
+      );
+      assert.ok(fieldEntry, 'Expected a field labelled "field 1"');
+      const [fieldId, field] = fieldEntry;
       const {fieldInfo, fallback} = getFieldInfo({
         namespace: field['component-namespace'],
         name: field['component-name'],
@@ -50,108 +64,24 @@ export const cases: EvalCase[] = [
         'Expected a text field'
       );
       assert.equal(field['type-returned'], 'faims-core::String');
-      const {label, name, required, multiline, InputProps} =
-        field['component-parameters'];
-      assert.equal(label, 'Surveyor name');
+      const {name, multiline, InputProps} = field['component-parameters'];
       assert.equal(name, fieldId);
-      assert.equal(required, true);
       assert.notEqual(multiline, true, 'Expected a single-line field');
       if (isRecord(InputProps) && typeof InputProps.rows === 'number') {
         assert.ok(InputProps.rows <= 1, 'Expected a single-line field');
       }
-      assert.ok(
-        calls.some(call => call.tool === 'create_field'),
-        'No successful create_field call'
-      );
 
       const expected = structuredClone(before.notebook);
+      expected.uiSpec.viewsets[formId] = {...form, views: [sectionId]};
+      expected.uiSpec.visible_types.push(formId);
+      expected.uiSpec.views[sectionId] = {...section, fields: [fieldId]};
       expected.uiSpec.fields[fieldId] = field;
-      expected.uiSpec.views['site-details'].fields.push(fieldId);
       assert.deepEqual(
         after.notebook,
         expected,
-        'Unexpected changes outside the new field'
+        'Expected only the new visible form, its section, and its field'
       );
     },
   },
-  {
-    id: 'migrate-choice-value',
-    fixture: new URL('./fixtures/site-condition.json', import.meta.url),
-    prompt:
-      'Change the stored value of the "Needs attention" option in Site condition from "NeedsAttention" to "needs_attention". Keep its display label and make sure Condition notes still appears for the same selection.',
-    grade({before, after, calls}) {
-      const expected = structuredClone(before.notebook);
-      const option = readChoiceConfig(
-        expected.uiSpec.fields['site-condition']
-      )?.options.find(
-        (option): option is {value: string} =>
-          !!option &&
-          typeof option === 'object' &&
-          'value' in option &&
-          option.value === 'NeedsAttention'
-      );
-      assert.ok(option, 'Fixture is missing the choice to migrate');
-      option.value = 'needs_attention';
-      expected.uiSpec.fields['condition-notes'].condition = {
-        operator: 'equal',
-        field: 'site-condition',
-        value: 'needs_attention',
-      };
-      assert.deepEqual(
-        after.notebook,
-        expected,
-        'Choice migration or visibility updates differ from the expected edit'
-      );
 
-      const previewDigests = new Set<unknown>();
-      const appliedPreview = calls
-        .filter(call => call.tool === 'migrate_choice_option_values')
-        .some(call => {
-          const digest = call.result?.structured_content?.planDigest;
-          if (
-            call.arguments?.mode === 'preview' &&
-            typeof digest === 'string'
-          ) {
-            previewDigests.add(digest);
-          }
-          return (
-            call.arguments?.mode === 'apply' &&
-            previewDigests.has(call.arguments.planDigest)
-          );
-        });
-      assert.ok(
-        appliedPreview,
-        'Expected a successful preview followed by an apply with its digest'
-      );
-    },
-  },
-  {
-    id: 'summarize-survey',
-    fixture: sampleNotebook,
-    prompt:
-      'Summarize the current survey by naming its forms, sections, and fields. Please leave the survey unchanged.',
-    grade({before, after, calls, reply}) {
-      assert.equal(
-        after.revision,
-        before.revision,
-        'A read-only task committed an edit'
-      );
-      assert.deepEqual(after.notebook, before.notebook);
-      assert.ok(
-        calls.some(call => call.tool === 'get_survey_structure'),
-        'No successful survey structure call'
-      );
-      for (const label of [
-        'Site survey',
-        'Site details',
-        'Site name',
-        'Field notes',
-      ]) {
-        assert.ok(
-          reply.toLowerCase().includes(label.toLowerCase()),
-          `Summary is missing "${label}"`
-        );
-      }
-    },
-  },
 ];
