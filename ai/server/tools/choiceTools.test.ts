@@ -562,6 +562,32 @@ test('ordinary field edits and single-field option renames use separate tools', 
   });
 });
 
+test('rejects creation of legacy Checkbox and Select fields', async () => {
+  await withTools(notebook({}), async (call, draft) => {
+    const before = draft.read();
+    for (const [componentName, returnType] of [
+      ['Checkbox', 'faims-core::Bool'],
+      ['Select', 'faims-core::String'],
+    ] as const) {
+      const result = await call({
+        name: 'create_field',
+        arguments: {
+          ...location,
+          fieldId: 'status',
+          expectedRevision: before.revision,
+          field: field('status', componentName, {}, {
+            'type-returned': returnType,
+          }),
+        },
+      });
+      assert.equal(result.isError, true);
+      assert.equal(result.structuredContent?.code, 'invalid_edit');
+      assert.match(String(result.structuredContent?.message), /RadioGroup/);
+      assert.deepEqual(draft.read(), before);
+    }
+  });
+});
+
 test('validates the selected field after creation and update without changing the draft', async () => {
   await withTools(notebook({}), async (call, draft) => {
     const fieldId = 'status';

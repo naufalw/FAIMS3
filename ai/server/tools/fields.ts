@@ -17,6 +17,7 @@ import {
 import {changesExistingOptionValues} from '../utils/choiceValues.ts';
 import {findFieldReferences} from '../utils/fieldReferences.ts';
 import {rejectVisibilityCycle} from '../utils/visibilityCycles.ts';
+import {legacyChoiceFieldTypes} from './fieldTypes.ts';
 
 const {FieldDefinitionSchema, BaseFieldParametersSchema} = dataModel;
 
@@ -90,6 +91,13 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         draft,
         expectedRevision,
         ({uiSpec}) => {
+          const fieldType = `${field['component-namespace']}::${field['component-name']}`;
+          if (legacyChoiceFieldTypes.has(fieldType)) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              `Field type "${fieldType}" is deprecated. Use faims-custom::RadioGroup (Select single) instead.`
+            );
+          }
           const section = getSection(uiSpec, formId, sectionId);
           if (Object.hasOwn(uiSpec.fields, fieldId)) {
             throw new SurveyEditError(

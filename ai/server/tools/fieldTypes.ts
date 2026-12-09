@@ -5,6 +5,12 @@ import {z} from 'zod';
 import {FieldSpecList, fieldTypeDescriptions} from '@faims3/forms';
 import {toolResult} from '../utils/_shared.ts';
 
+// These legacy components remain registered for existing notebooks.
+export const legacyChoiceFieldTypes: ReadonlySet<string> = new Set([
+  'faims-custom::Checkbox',
+  'faims-custom::Select',
+]);
+
 const computedExpressionSyntax = [
   'Set component-parameters.expression to a single expression.',
   'Use single braces around field storage IDs, such as {f_a1b2c3}. Use the exact IDs from the form.',
@@ -28,7 +34,9 @@ const computedSyntaxByFieldType = new Map([
 ]);
 
 const fieldTypes = new Map(
-  FieldSpecList.map(({namespace, name, returns, fieldPropsSchema}) => {
+  FieldSpecList.filter(
+    ({namespace, name}) => !legacyChoiceFieldTypes.has(`${namespace}::${name}`)
+  ).map(({namespace, name, returns, fieldPropsSchema}) => {
     const fieldType = `${namespace}::${name}`;
     const syntax = computedSyntaxByFieldType.get(fieldType);
     return [

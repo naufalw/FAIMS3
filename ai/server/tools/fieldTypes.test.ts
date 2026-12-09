@@ -9,6 +9,8 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {registerFieldTypeTools} from './fieldTypes.ts';
 
+const hiddenTypes = ['faims-custom::Checkbox', 'faims-custom::Select'];
+
 test('lists descriptions and resolves each field type to its configuration details', async t => {
   const server = new McpServer({name: 'test', version: '1'});
   registerFieldTypeTools(server);
@@ -35,10 +37,25 @@ test('lists descriptions and resolves each field type to its configuration detai
       ),
     })
     .parse(result.structuredContent);
+  const expectedSpecs = FieldSpecList.filter(
+    ({namespace, name}) => !hiddenTypes.includes(`${namespace}::${name}`)
+  );
   assert.deepEqual(
     fieldTypes.map(({fieldType}) => fieldType),
-    FieldSpecList.map(({namespace, name}) => `${namespace}::${name}`)
+    expectedSpecs.map(({namespace, name}) => `${namespace}::${name}`)
   );
+
+  for (const fieldType of hiddenTypes) {
+    const details = await client.callTool({
+      name: 'get_field_type',
+      arguments: {fieldType},
+    });
+    assert.equal(details.isError, true);
+    assert.ok(details.structuredContent);
+    assert.partialDeepStrictEqual(details.structuredContent, {
+      code: 'unknown_field_type',
+    });
+  }
 
   for (const [index, summary] of fieldTypes.entries()) {
     const details = await client.callTool({
@@ -46,7 +63,7 @@ test('lists descriptions and resolves each field type to its configuration detai
       arguments: {fieldType: summary.fieldType},
     });
     assert.equal(details.isError, undefined);
-    const {namespace, name, returns} = FieldSpecList[index];
+    const {namespace, name, returns} = expectedSpecs[index];
     assert.equal(summary.name, name);
     assert.ok(details.structuredContent);
     assert.partialDeepStrictEqual(details.structuredContent, {
