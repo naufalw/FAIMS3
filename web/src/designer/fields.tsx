@@ -5,6 +5,7 @@
  * Used by the field chooser and `fieldAdded` reducer via {@link getFieldSpec}.
  */
 
+import {fieldTypeDescriptions} from '@faims3/forms';
 import {CategoryKey} from './field-categories';
 import {FieldType} from './state/initial';
 
@@ -32,8 +33,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Text field',
-    humanReadableDescription:
-      'Single or multi-line text input (short or long answer) with optional speech-to-text',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::TextField'],
     category: CategoryKey.TEXT,
     showInChooser: true,
     order: 1,
@@ -56,7 +56,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Date and time picker',
-    humanReadableDescription: 'Select a calendar date and precise time',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::DateTimePicker'],
     category: CategoryKey.DATETIME,
     showInChooser: true,
     order: 2,
@@ -78,7 +79,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Date only picker',
-    humanReadableDescription: 'Choose a calendar date (no time)',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::DatePicker'],
     category: CategoryKey.DATETIME,
     showInChooser: true,
     order: 3,
@@ -100,7 +101,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Month only picker',
-    humanReadableDescription: 'Pick a month and year only',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::MonthPicker'],
     category: CategoryKey.DATETIME,
     showInChooser: true,
     order: 4,
@@ -146,8 +148,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: false,
     humanReadableName: 'Checkbox',
-    humanReadableDescription:
-      'Deprecated boolean yes/no toggle — replaced by Select single with Yes/No options.',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::Checkbox'],
     category: CategoryKey.CHOICE,
     deprecated: true,
     deprecationMessage:
@@ -172,7 +173,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: null,
     humanReadableName: 'Upload a File',
-    humanReadableDescription: 'Attach one or more files to the record',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::FileUploader'],
     category: CategoryKey.MEDIA,
     showInChooser: true,
     order: 12,
@@ -191,7 +193,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: null,
     humanReadableName: 'Audio Recorder',
-    humanReadableDescription: 'Record and attach audio clips via microphone',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::AudioRecorder'],
     category: CategoryKey.MEDIA,
     showInChooser: true,
     order: 13,
@@ -214,7 +217,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: '',
     humanReadableName: 'Map Field',
     humanReadableDescription:
-      'Interactive map for selecting a point, line or polygon',
+      fieldTypeDescriptions['mapping-plugin::MapFormField'],
     category: CategoryKey.LOCATION,
     showInChooser: true,
     order: 13,
@@ -246,7 +249,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: [],
     humanReadableName: 'Select multiple',
     humanReadableDescription:
-      'Pick several options from a list (expanded checklist by default, optional dropdown)',
+      fieldTypeDescriptions['faims-custom::MultiSelect'],
     category: CategoryKey.CHOICE,
     showInChooser: true,
     order: 14,
@@ -272,8 +275,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Select single',
-    humanReadableDescription:
-      'Single-choice list (expanded checklist by default, optional dropdown display)',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::RadioGroup'],
     category: CategoryKey.CHOICE,
     showInChooser: true,
     order: 15,
@@ -289,7 +291,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       content: 'Hello __World__',
     },
     humanReadableName: 'RichText',
-    humanReadableDescription: 'Add formatted text to your form',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::RichText'],
     category: CategoryKey.DISPLAY,
     showInChooser: true,
     order: 17,
@@ -313,7 +315,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       hideCreateAnotherButton: true,
     },
     humanReadableName: 'Add Related Record',
-    humanReadableDescription: 'Add a child or other linked record',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::RelatedRecordSelector'],
     category: CategoryKey.RELATIONSHIP,
     showInChooser: true,
     order: 18,
@@ -341,8 +344,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Select single (legacy dropdown)',
-    humanReadableDescription:
-      'Deprecated MUI-dropdown variant — replaced by Select single (radio).',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::Select'],
     category: CategoryKey.CHOICE,
     showInChooser: false,
     deprecated: true,
@@ -368,7 +370,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Select Field (Hierarchical)',
-    humanReadableDescription: 'Hierarchical dropdown supporting nested options',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::AdvancedSelect'],
     category: CategoryKey.CHOICE,
     showInChooser: true,
     order: 20,
@@ -390,7 +393,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: null,
     humanReadableName: 'Take Photo',
-    humanReadableDescription: 'Capture and attach an image via camera',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::TakePhoto'],
     category: CategoryKey.MEDIA,
     showInChooser: true,
     order: 21,
@@ -407,7 +410,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: null,
     humanReadableName: 'Take point',
-    humanReadableDescription: 'Record GPS location coordinates',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::TakePoint'],
     category: CategoryKey.LOCATION,
     showInChooser: true,
     order: 22,
@@ -428,7 +431,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Templated String Field',
-    humanReadableDescription: 'Auto-generates text from a template',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::TemplatedStringField'],
     category: CategoryKey.TEXT,
     showInChooser: true,
     order: 23,
@@ -446,7 +450,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Scan QR Code',
-    humanReadableDescription: 'Scan and store a QR-code value',
+    humanReadableDescription: fieldTypeDescriptions['qrcode::QRCodeFormField'],
     category: CategoryKey.TEXT,
     showInChooser: true,
     order: 24,
@@ -466,7 +470,8 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
       allowFullAddressManualEntry: false,
     },
     humanReadableName: 'Address',
-    humanReadableDescription: 'Structured street address input',
+    humanReadableDescription:
+      fieldTypeDescriptions['faims-custom::AddressField'],
     category: CategoryKey.TEXT,
     showInChooser: true,
     order: 25,
@@ -495,7 +500,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: null,
     humanReadableName: 'Number field',
     humanReadableDescription:
-      'Numeric input with integer/decimal mode and optional minimum/maximum limits',
+      fieldTypeDescriptions['faims-custom::NumberField'],
     category: CategoryKey.NUMBERS,
     showInChooser: true,
     order: 26,
@@ -516,7 +521,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     },
     initialValue: '',
     humanReadableName: 'Email',
-    humanReadableDescription: 'Validates and captures an e-mail address',
+    humanReadableDescription: fieldTypeDescriptions['faims-custom::Email'],
     category: CategoryKey.TEXT,
     showInChooser: true,
     order: 6,
@@ -538,7 +543,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: null,
     humanReadableName: 'Percentage Slider',
     humanReadableDescription:
-      'Slider for selecting a percentage with optional step',
+      fieldTypeDescriptions['faims-custom::PercentageSlider'],
     category: CategoryKey.NUMBERS,
     showInChooser: true,
     order: 27,
@@ -559,7 +564,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: null,
     humanReadableName: 'Computed Number',
     humanReadableDescription:
-      'Calculates a number from an expression over other fields',
+      fieldTypeDescriptions['faims-custom::ComputedNumber'],
     category: CategoryKey.NUMBERS,
     showInChooser: true,
     order: 28,
@@ -579,7 +584,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: null,
     humanReadableName: 'Computed Text',
     humanReadableDescription:
-      'Builds text from an expression over other fields',
+      fieldTypeDescriptions['faims-custom::ComputedText'],
     category: CategoryKey.TEXT,
     showInChooser: true,
     order: 29,
@@ -599,7 +604,7 @@ const fields: {[key: string]: Omit<FieldType, 'exportName'>} = {
     initialValue: null,
     humanReadableName: 'Parent Field Value',
     humanReadableDescription:
-      'Displays a value from the parent record (read-only)',
+      fieldTypeDescriptions['faims-custom::ParentFieldDisplay'],
     category: CategoryKey.DISPLAY,
     showInChooser: true,
     order: 30,
