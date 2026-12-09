@@ -2,7 +2,11 @@
 
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {FieldSpecList, fieldTypeDescriptions} from '@faims3/forms';
+import {
+  FieldSpecList,
+  fieldTypeDescriptions,
+  fieldTypeDisplayNames,
+} from '@faims3/forms';
 import {toolResult} from '../utils/_shared.ts';
 
 // These legacy components remain registered for existing notebooks.
@@ -45,6 +49,7 @@ const fieldTypes = new Map(
         summary: {
           fieldType,
           name,
+          displayName: fieldTypeDisplayNames[fieldType],
           description: fieldTypeDescriptions[fieldType],
         },
         namespace,
@@ -61,7 +66,7 @@ export function registerFieldTypeTools(server: McpServer) {
     'list_field_types',
     {
       description:
-        'List canonical FAIMS field types with a short description of each. Use get_field_type for the component namespace, stored return type, and configuration schema.',
+        'List canonical FAIMS field type IDs, their display names, and short descriptions. Use get_field_type for the component namespace, stored return type, and configuration schema.',
       inputSchema: {},
       annotations: {readOnlyHint: true, openWorldHint: false},
     },
@@ -75,7 +80,7 @@ export function registerFieldTypeTools(server: McpServer) {
     'get_field_type',
     {
       description:
-        'Get the component identity, stored return type, and JSON Schema for configuring a FAIMS field, plus the expression syntax guide for computed fields. create_field fills in component-parameters.name from fieldId.',
+        'Get the component identity, display name, stored return type, and JSON Schema for configuring a FAIMS field, plus the expression syntax guide for computed fields. create_field fills in component-parameters.name from fieldId.',
       inputSchema: {
         fieldType: z
           .string()

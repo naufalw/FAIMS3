@@ -32,6 +32,7 @@ test('lists descriptions and resolves each field type to its configuration detai
         z.strictObject({
           fieldType: z.string(),
           name: z.string(),
+          displayName: z.string().trim().min(1),
           description: z.string().trim().min(1),
         })
       ),
@@ -43,6 +44,10 @@ test('lists descriptions and resolves each field type to its configuration detai
   assert.deepEqual(
     fieldTypes.map(({fieldType}) => fieldType),
     expectedSpecs.map(({namespace, name}) => `${namespace}::${name}`)
+  );
+  assert.partialDeepStrictEqual(
+    fieldTypes.find(({fieldType}) => fieldType === 'faims-custom::RadioGroup'),
+    {name: 'RadioGroup', displayName: 'Select single'}
   );
 
   for (const fieldType of hiddenTypes) {
