@@ -76,13 +76,12 @@ export function registerSectionTools(server: McpServer, draft: SurveyDraft) {
   server.registerTool(
     'update_section',
     {
-      description:
-        'Update a section’s label, visibility condition, or both. Omit a property to keep it, or pass null as condition to clear visibility rules. Conditions support same-form, parent-record, linked-record, and notebook metadata references.',
+      description: 'Update a section’s label, visibility condition, or both.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...sectionLocationSchema,
         label: labelSchema.optional(),
-        condition: conditionSchema.optional(),
+        condition: conditionSchema,
       },
       annotations: {destructiveHint: false, openWorldHint: false},
     },

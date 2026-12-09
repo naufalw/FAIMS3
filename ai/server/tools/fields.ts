@@ -72,6 +72,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         ...sectionLocationSchema,
         fieldId: idSchema.describe('New field ID'),
         field: FieldDefinitionSchema.extend({
+          condition: conditionSchema,
           'component-parameters': BaseFieldParametersSchema.partial({
             name: true,
           }).extend({
@@ -123,7 +124,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'update_field',
     {
       description:
-        'Update a field’s component parameters, visibility condition, or both. Omit a property to keep it, or pass null as condition to clear visibility rules. A basic condition is {"operator":"equal","field":"other-field-id","value":"yes"}. Conditions support same-form, parent-record, linked-record, and notebook metadata references. Use migrate_choice_option_values to change stored choice values.',
+        'Update a field’s component parameters, visibility condition, or both. Use migrate_choice_option_values to change stored choice values.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...fieldLocation,
@@ -138,7 +139,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
           .loose()
           .optional()
           .describe('Component parameter changes, excluding the storage ID'),
-        condition: conditionSchema.optional(),
+        condition: conditionSchema,
       },
       annotations: {openWorldHint: false},
     },
