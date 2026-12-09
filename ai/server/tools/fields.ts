@@ -17,7 +17,7 @@ import {
 import {changesExistingOptionValues} from '../utils/choiceValues.ts';
 import {findFieldReferences} from '../utils/fieldReferences.ts';
 import {rejectVisibilityCycle} from '../utils/visibilityCycles.ts';
-import {legacyChoiceFieldTypes} from './fieldTypes.ts';
+import {getCreatableFieldType, legacyChoiceFieldTypes} from './fieldTypes.ts';
 
 const {FieldDefinitionSchema, BaseFieldParametersSchema} = dataModel;
 
@@ -66,37 +66,60 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'create_field',
     {
       description:
-        'Append a field to an existing section using a FAIMS field definition. Use get_field_type to see the field configuration schema. Field IDs are unique within the survey. ',
+        'Append a field of the selected fieldType to an existing section. Use get_field_type to see its configuration schema. Field IDs are unique within the survey.',
       inputSchema: {
         responseMode: responseModeSchema,
         ...sectionLocationSchema,
         fieldId: idSchema.describe('New field ID'),
-        field: FieldDefinitionSchema.extend({
-          condition: conditionSchema,
-          'component-parameters': BaseFieldParametersSchema.partial({
-            name: true,
-          }).extend({
-            // TODO: it might be more scalable if we put this to the shared schema.
-            advancedHelperText: BaseFieldParametersSchema.shape.advancedHelperText.describe(
-              advancedHelperTextPrompt
-               ),
-          }).loose(),
-        }).describe(
-          'FAIMS field definition. The server sets component-parameters.name to the field ID.'
+        fieldType: idSchema.describe(
+          'Use the canonical ID from list_field_types, such as faims-custom::NumberField.'
         ),
+        field: FieldDefinitionSchema.omit({
+          'component-namespace': true,
+          'component-name': true,
+          'type-returned': true,
+        })
+          .extend({
+            condition: conditionSchema,
+            'component-parameters': BaseFieldParametersSchema.omit({name: true})
+              .extend({
+                advancedHelperText:
+                  BaseFieldParametersSchema.shape.advancedHelperText.describe(
+                    advancedHelperTextPrompt
+                  ),
+              })
+              .loose(),
+          })
+          .describe(
+            'Field configuration. The server derives the component identity and return type from fieldType and sets component-parameters.name from fieldId.'
+          ),
       },
       annotations: {destructiveHint: false, openWorldHint: false},
     },
-    ({formId, sectionId, fieldId, field, expectedRevision, responseMode}) =>
+    ({
+      formId,
+      sectionId,
+      fieldId,
+      fieldType,
+      field,
+      expectedRevision,
+      responseMode,
+    }) =>
       edit(
         draft,
         expectedRevision,
         ({uiSpec}) => {
-          const fieldType = `${field['component-namespace']}::${field['component-name']}`;
           if (legacyChoiceFieldTypes.has(fieldType)) {
             throw new SurveyEditError(
               'invalid_edit',
               `Field type "${fieldType}" is deprecated. Use faims-custom::RadioGroup (Select single) instead.`
+            );
+          }
+          const entry = getCreatableFieldType(fieldType);
+          if (!entry) {
+            throw new SurveyEditError(
+              'invalid_edit',
+              `Unknown field type "${fieldType}". Use list_field_types to find supported types.`
             );
           }
           const section = getSection(uiSpec, formId, sectionId);
@@ -108,7 +131,12 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
           }
           uiSpec.fields[fieldId] = {
             ...field,
+            'component-namespace': entry.namespace,
+            'component-name': entry.summary.name,
+            // RichText has no return value. Match the Designer's stored definition.
+            'type-returned': entry.returns ?? 'faims-core::String',
             'component-parameters': {
+              ...entry.defaultParameters,
               ...field['component-parameters'],
               name: fieldId,
             },

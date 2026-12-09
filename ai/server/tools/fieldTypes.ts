@@ -52,6 +52,21 @@ const syntaxByFieldType = new Map([
   ['faims-custom::AdvancedSelect', advancedSelectSyntax],
 ]);
 
+// Match the Designer's settings for new relationship fields in an unlinked form.
+const defaultParametersByFieldType = new Map<string, Record<string, unknown>>([
+  [
+    'faims-custom::RelatedRecordSelector',
+    {
+      related_type: '',
+      relation_type: 'faims-core::Child',
+      multiple: false,
+      allowLinkToExisting: false,
+      hideCreateAnotherButton: true,
+    },
+  ],
+  ['faims-custom::ParentFieldDisplay', {parentFieldId: ''}],
+]);
+
 const fieldTypes = new Map(
   FieldSpecList.filter(
     ({namespace, name}) => !legacyChoiceFieldTypes.has(`${namespace}::${name}`)
@@ -70,11 +85,16 @@ const fieldTypes = new Map(
         namespace,
         returns,
         fieldPropsSchema,
+        defaultParameters: defaultParametersByFieldType.get(fieldType),
         syntax,
       },
     ];
   })
 );
+
+export function getCreatableFieldType(fieldType: string) {
+  return fieldTypes.get(fieldType);
+}
 
 export function registerFieldTypeTools(server: McpServer) {
   server.registerTool(
@@ -95,7 +115,7 @@ export function registerFieldTypeTools(server: McpServer) {
     'get_field_type',
     {
       description:
-        'Get the component identity, display name, stored return type, and JSON Schema for configuring a FAIMS field, plus syntax guidance for computed fields and AdvancedSelect. create_field fills in component-parameters.name from fieldId.',
+        'Get the component identity, display name, return type, and JSON Schema for configuring a FAIMS field, plus syntax guidance for computed fields and AdvancedSelect. Pass fieldType and the desired configuration to create_field. Any listed defaultParameters are applied automatically for omitted settings.',
       inputSchema: {
         fieldType: z
           .string()
@@ -106,7 +126,7 @@ export function registerFieldTypeTools(server: McpServer) {
       annotations: {readOnlyHint: true, openWorldHint: false},
     },
     ({fieldType}) => {
-      const entry = fieldTypes.get(fieldType);
+      const entry = getCreatableFieldType(fieldType);
       if (!entry) {
         return toolResult(
           {
@@ -120,6 +140,9 @@ export function registerFieldTypeTools(server: McpServer) {
         ...entry.summary,
         namespace: entry.namespace,
         returns: entry.returns,
+        ...(entry.defaultParameters && {
+          defaultParameters: entry.defaultParameters,
+        }),
         ...(entry.syntax ? {syntax: entry.syntax} : {}),
         parameters: entry.fieldPropsSchema
           ? z.toJSONSchema(entry.fieldPropsSchema, {
