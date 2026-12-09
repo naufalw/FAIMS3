@@ -27,6 +27,20 @@ const fieldLocation = {
   fieldId: idSchema.describe('Existing field ID'),
 };
 
+
+const advancedHelperTextPrompt =
+  'Help shown when the person filling out the field opens its info dialog. ' +
+  'For short help, use brief Markdown paragraphs separated by blank lines, ' +
+  'with bold lead-ins such as **What to enter.** and **Example.** ' +
+  'For long or illustrated help, group related content into clearly spaced sections. ' +
+  'Use HTML headings with explicit inline font size, weight, and margins because ' +
+  'the preview may render Markdown headings, lists, and blockquotes with little visual distinction. ' +
+  'Keep each photo with its caption and explanation. When two photos illustrate the same stage, ' +
+  'use a wrapping flex row so they appear side by side when space allows and stack on narrow screens. ' +
+  'Use responsive images with descriptive alt text. FAIMS supports embedded base64 image URLs ' +
+  'and lets readers tap an image to enlarge it. ' +
+  'Preserve user-supplied wording and formatting unless the user requests changes.';
+
 function locateField(
   uiSpec: NotebookDefinition['uiSpec'],
   formId: string,
@@ -51,7 +65,7 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
     'create_field',
     {
       description:
-        'Append a field to an existing section using a FAIMS field definition. Use get_field_type to see the field configuration schema. Field IDs are unique within the survey.',
+        'Append a field to an existing section using a FAIMS field definition. Use get_field_type to see the field configuration schema. Field IDs are unique within the survey. ',
       inputSchema: {
         responseMode: responseModeSchema,
         ...sectionLocationSchema,
@@ -59,6 +73,11 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         field: FieldDefinitionSchema.extend({
           'component-parameters': BaseFieldParametersSchema.partial({
             name: true,
+          }).extend({
+            // TODO: it might be more scalable if we put this to the shared schema.
+            advancedHelperText: BaseFieldParametersSchema.shape.advancedHelperText.describe(
+              advancedHelperTextPrompt
+               ),
           }).loose(),
         }).describe(
           'FAIMS field definition. The server sets component-parameters.name to the field ID.'
@@ -101,7 +120,12 @@ export function registerFieldTools(server: McpServer, draft: SurveyDraft) {
         responseMode: responseModeSchema,
         ...fieldLocation,
         expectedRevision: revisionSchema,
-        parameters: BaseFieldParametersSchema.omit({name: true})
+        parameters: BaseFieldParametersSchema.omit({name: true}).extend({
+          // TODO: it might be more scalable if we put this to the shared schema.
+          advancedHelperText: BaseFieldParametersSchema.shape.advancedHelperText.describe(
+            advancedHelperTextPrompt
+             ),
+        })
           .partial()
           .loose()
           .optional()
