@@ -2,7 +2,7 @@
 
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {FieldSpecList} from '@faims3/forms';
+import {FieldSpecList, fieldTypeDescriptions} from '@faims3/forms';
 import {toolResult} from '../utils/_shared.ts';
 
 const computedExpressionSyntax = [
@@ -34,7 +34,13 @@ const fieldTypes = new Map(
     return [
       fieldType,
       {
-        summary: {fieldType, namespace, name, returns},
+        summary: {
+          fieldType,
+          name,
+          description: fieldTypeDescriptions[fieldType],
+        },
+        namespace,
+        returns,
         fieldPropsSchema,
         syntax,
       },
@@ -47,7 +53,7 @@ export function registerFieldTypeTools(server: McpServer) {
     'list_field_types',
     {
       description:
-        'List canonical FAIMS field types and their stored return types.',
+        'List canonical FAIMS field types with a short description of each. Use get_field_type for the component namespace, stored return type, and configuration schema.',
       inputSchema: {},
       annotations: {readOnlyHint: true, openWorldHint: false},
     },
@@ -84,6 +90,8 @@ export function registerFieldTypeTools(server: McpServer) {
       }
       return toolResult({
         ...entry.summary,
+        namespace: entry.namespace,
+        returns: entry.returns,
         ...(entry.syntax ? {syntax: entry.syntax} : {}),
         parameters: entry.fieldPropsSchema
           ? z.toJSONSchema(entry.fieldPropsSchema, {

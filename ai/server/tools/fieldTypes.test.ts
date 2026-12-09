@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {FieldSpecList} from '@faims3/forms';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import {z} from 'zod';
+import {registerFieldTypeTools} from './fieldTypes.ts';
+
+test('lists descriptions and resolves each field type to its configuration details', async t => {
+  const server = new McpServer({name: 'test', version: '1'});
+  registerFieldTypeTools(server);
+  const client = new Client({name: 'test', version: '1'});
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  const result = await client.callTool({name: 'list_field_types'});
+  assert.equal(result.isError, undefined);
+  const {fieldTypes} = z
+    .object({
+      fieldTypes: z.array(
+        z.strictObject({
+          fieldType: z.string(),
+          name: z.string(),
+          description: z.string().trim().min(1),
+        })
+      ),
+    })
+    .parse(result.structuredContent);
+  assert.deepEqual(
+    fieldTypes.map(({fieldType}) => fieldType),
+    FieldSpecList.map(({namespace, name}) => `${namespace}::${name}`)
+  );
+
+  for (const [index, summary] of fieldTypes.entries()) {
+    const details = await client.callTool({
+      name: 'get_field_type',
+      arguments: {fieldType: summary.fieldType},
+    });
+    assert.equal(details.isError, undefined);
+    const {namespace, name, returns} = FieldSpecList[index];
+    assert.equal(summary.name, name);
+    assert.ok(details.structuredContent);
+    assert.partialDeepStrictEqual(details.structuredContent, {
+      ...summary,
+      namespace,
+      returns,
+    });
+    assert.ok(Object.hasOwn(details.structuredContent, 'parameters'));
+  }
+});
