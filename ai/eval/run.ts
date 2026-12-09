@@ -19,7 +19,7 @@ const { values } = parseArgs({
   options: {
     model: { type: 'string', multiple: true, default:['gpt-6.1-terra'] },
     case: { type: 'string', multiple: true },
-    'reasoning-effort': { type: 'string' },
+    'reasoning-effort': { type: 'string', default: 'medium' },
     help: {type: 'boolean'}
   }
 })
@@ -56,7 +56,7 @@ if (values.help) {
 
   for (const model of models) {
     for (const evalCase of selectedCases) {
-      const outputDir = await mkdtemp(join(runDir, `${evalCase.id}-`));
+      const outputDir = await mkdtemp(join(runDir, `${model}_${evalCase.id}-`));
       const workdir = await mkdtemp(join(tmpdir(), 'faims-eval-'));
 
       const result = {
@@ -67,9 +67,11 @@ if (values.help) {
         error: undefined as string | undefined,
       }
       const details: AttemptDetails = {};
-
+      let duration;
       try {
+        const start = Date.now()
         await runCase(evalCase, model, workdir, outputDir, details, reasoningEffort);
+        duration = Date.now() - start;
       } catch (error) {
         result.status = 'failed';
         result.error = error instanceof Error ? error.message : String(error);
@@ -81,7 +83,7 @@ if (values.help) {
 
       await writeFile(
         join(outputDir, 'result.json'),
-        JSON.stringify({...result, ...details}, null, 2) + '\n'
+        JSON.stringify({...result, ...details, elapsed: duration}, null, 2) + '\n'
       );
       results.push({
         ...result,
@@ -136,7 +138,7 @@ async function runCase(
       writeFile(join(outputDir, 'events.jsonl'), jsonl)
     ])
     const {calls, toolCalls, reply, usage, turnError} = events(jsonl, 'faims');
-    Object.assign(details, {toolCalls, reply, usage});
+    Object.assign(details, {toolCalls, numberOfToolCalls:toolCalls.length, reply, usage});
     if (code !== 0) {
       throw new Error(`Codex exited with ${signal ?? code}${turnError ? `. ${turnError}` : ''}`);
     }
