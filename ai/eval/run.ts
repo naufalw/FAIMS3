@@ -19,17 +19,19 @@ const { values } = parseArgs({
   options: {
     model: { type: 'string', multiple: true, default:['gpt-6.1-terra'] },
     case: { type: 'string', multiple: true },
+    'reasoning-effort': { type: 'string' },
     help: {type: 'boolean'}
   }
 })
 
 if (values.help) {
-  console.log('Usage: pnpm --filter @faims3/ai eval --model MODEL [--model MODEL ...] [--case ID]');
+  console.log('Usage: pnpm --filter @faims3/ai eval --model MODEL [--model MODEL ...] [--case ID] [--reasoning-effort EFFORT]');
   console.log('Cases', cases.map(({id}) => id).join(', '));
 } else {
 
   const models = [...new Set(values.model ?? [])];
   if (!models.length) throw new Error('pass a model with --model');
+  const reasoningEffort = values['reasoning-effort'];
 
   const selectedCases = values.case ?
     [...new Set(values.case)].map(id => {
@@ -59,6 +61,7 @@ if (values.help) {
 
       const result = {
         model,
+        reasoningEffort,
         caseId: evalCase.id,
         status: 'passed',
         error: undefined as string | undefined,
@@ -66,7 +69,7 @@ if (values.help) {
       const details: AttemptDetails = {};
 
       try {
-        await runCase(evalCase, model, workdir, outputDir, details);
+        await runCase(evalCase, model, workdir, outputDir, details, reasoningEffort);
       } catch (error) {
         result.status = 'failed';
         result.error = error instanceof Error ? error.message : String(error);
@@ -101,7 +104,8 @@ async function runCase(
   model: string,
   workdir: string,
   outputDir: string,
-  details: AttemptDetails
+  details: AttemptDetails,
+  reasoningEffort?: string
 ) {
   const fixture = await readFile(evalCase.fixture, 'utf-8');
   const draft = createSurveyDraft(JSON.parse(fixture));
@@ -124,7 +128,7 @@ async function runCase(
 
     const mcpUrl = `http://127.0.0.1:${address.port}/api/mcp`;
 
-    const {jsonl, code, signal} = await runCodex(model, mcpUrl, workdir, evalCase.prompt);
+    const {jsonl, code, signal} = await runCodex(model, mcpUrl, workdir, evalCase.prompt, reasoningEffort);
     const after = draft.read();
     await Promise.all([
       writeFile(join(outputDir, 'before.json'), JSON.stringify(before, null, 2)),
@@ -145,7 +149,13 @@ async function runCase(
   }
 }
 
-async function runCodex(model: string, mcpUrl: string, workdir: string, prompt: string) {
+async function runCodex(
+  model: string,
+  mcpUrl: string,
+  workdir: string,
+  prompt: string,
+  reasoningEffort?: string
+) {
   const codexArgs = [
     '-a', 'never', 'exec',
     '--json', '--ephemeral', '--ignore-user-config',
@@ -153,6 +163,9 @@ async function runCodex(model: string, mcpUrl: string, workdir: string, prompt: 
     '-c', `mcp_servers.faims.url="${mcpUrl}"`,
     '-c', 'mcp_servers.faims.required=true',
     '-c', 'mcp_servers.faims.tools.migrate_choice_option_values.approval_mode="approve"',
+    ...(reasoningEffort === undefined
+      ? []
+      : ['-c', `model_reasoning_effort=${JSON.stringify(reasoningEffort)}`]),
     '-m', model, '-',
   ]
 
